@@ -45,6 +45,7 @@ client/out/**
 client/package.json
 client/src/**
 client/templates/**
+client/vendor/**
 client/__mocks__/**
 client/media/**
 client/tsconfig.json

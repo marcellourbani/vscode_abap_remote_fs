@@ -1,5 +1,13 @@
 import { defineConfig } from "tsdown"
-import { cpSync, copyFileSync, existsSync, mkdirSync, realpathSync, writeFileSync } from "node:fs"
+import {
+  cpSync,
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  realpathSync,
+  writeFileSync
+} from "node:fs"
 import { basename, dirname, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
 import { createRequire } from "node:module"
@@ -63,6 +71,17 @@ function copyFile(src: string, dest: string, optional = false) {
 
 function copyClientAssets() {
   if (existsSync(at("media"))) copyDir(at("media"), at("dist/media"))
+  const kerberosRoot = at("vendor/kerberos")
+  const kerberosManifest = JSON.parse(
+    readFileSync(resolve(kerberosRoot, "manifest.json"), "utf8")
+  ) as { targets: Record<string, string> }
+  for (const target of Object.keys(kerberosManifest.targets)) {
+    if (!existsSync(resolve(kerberosRoot, target, "kerberos.node")))
+      throw new Error(
+        `Vendored Kerberos binary missing for ${target}: restore client/vendor/kerberos from source control`
+      )
+  }
+  copyDir(kerberosRoot, at("dist/vendor/kerberos"))
   // The notifier's native executables cannot be inlined into the JavaScript bundle.
   const notifierPkg = packageDir("node-notifier")
   copyDir(resolve(notifierPkg, "vendor"), at("dist/vendor/node-notifier"))
@@ -99,6 +118,7 @@ const copyClientAssetsPlugin = {
   name: "abapfs:copy-client-assets",
   buildStart(this: { addWatchFile(id: string): void }) {
     this.addWatchFile(at("media"))
+    this.addWatchFile(at("vendor/kerberos"))
     this.addWatchFile(at("../DOCUMENTATION.md"))
     this.addWatchFile(at("templates"))
   },

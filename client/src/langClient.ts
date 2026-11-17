@@ -4,6 +4,7 @@ import {
   type AuthHeadersResponse,
   type BrowserSsoCookieUpdate,
   getAuthMethod,
+  kerberosFailureDetails,
   hasCertAuthConfig,
   hasOAuthOnPremConfig
 } from "vscode-abap-remote-fs-sharedapi"
@@ -162,7 +163,7 @@ async function getAuthHeaders(connId: string): Promise<AuthHeadersResponse | und
   switch (authMethod) {
     case "kerberos": {
       try {
-        log.debug(`[langClient] getAuthHeaders: re-negotiating kerberos for ${connId}`)
+        log.trace("[kerberos][client] auth-bridge.refresh.start")
         const result = await refreshKerberosAuth(
           connId,
           conn.kerberosAuth,
@@ -170,16 +171,14 @@ async function getAuthHeaders(connId: string): Promise<AuthHeadersResponse | und
           conn.client,
           !!conn.allowSelfSigned
         )
-        log.debug(`[langClient] getAuthHeaders: kerberos refresh success for ${connId}`)
+        log.trace(
+          `[kerberos][client] auth-bridge.refresh.finished cookiesPresent=${!!result.headers?.Cookie}`
+        )
         return result.headers ? { httpHeaders: result.headers } : undefined
       } catch (e) {
-        log.debug(
-          `[langClient] getAuthHeaders: kerberos re-negotiation failed for ${connId}: ${errorMessage(e)}`
-        )
+        log.trace(`[kerberos][client] auth-bridge.refresh.failed ${kerberosFailureDetails(e)}`)
         const cookies = await getKerberosCookies(connId)
-        log.debug(
-          `[langClient] getAuthHeaders: falling back to ${cookies.length} cached cookies for ${connId}`
-        )
+        log.trace(`[kerberos][client] auth-bridge.fallback cookieCount=${cookies.length}`)
         const httpHeaders = buildCookieHeaders(cookies)
         return httpHeaders ? { httpHeaders } : undefined
       }

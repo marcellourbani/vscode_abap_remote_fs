@@ -1,4 +1,13 @@
 import { type LogData } from "abap-adt-api"
+export { createKerberosSessionOptions, createNegotiateExtension } from "./kerberos"
+export {
+  createNativeKerberosContext,
+  kerberosBinaryPath,
+  kerberosService,
+  kerberosFailureDetails
+} from "./kerberosNative"
+export type { KerberosContext, KerberosTrace } from "./kerberosNative"
+
 export enum Methods {
   objectDetails = "vscabap.objDetails",
   readConfiguration = "vscabap.readConfig",
