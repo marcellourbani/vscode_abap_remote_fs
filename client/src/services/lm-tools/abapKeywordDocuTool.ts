@@ -1,15 +1,11 @@
 import * as vscode from "vscode"
 import { getClient } from "../../adt/conections"
+import { ADTClient, type KeywordDocuVersion } from "abap-adt-api"
 import { logTelemetry } from "../telemetry"
 import { registerToolWithRegistry } from "./toolRegistry"
 import { assertToolInvocationAuthorized } from "./toolGuard"
-import {
-  type KeywordDocuVersion,
-  getKeywordDocuRoute,
-  getKeywordDocuTopic,
-  searchKeywordDocu
-} from "./abapKeywordDocu/keywordDocuAdt"
 import { type DocuLink, type DocuPage, readDocuPage } from "./abapKeywordDocu/docuMarkdown"
+import { getKeywordDocuRoute } from "./abapKeywordDocu/keywordDocuAdt"
 
 export const ABAP_KEYWORD_DOCU_TOOL = "abapfs_get_abap_keyword_documentation"
 
@@ -130,25 +126,23 @@ function formatPage(
   return `${header}${body}${formatLinks(page.links, legacy, keyword)}`
 }
 
-type DocuClient = ReturnType<typeof getClient>
-
 async function fetchDocumentation(
-  client: DocuClient,
+  client: ADTClient,
   request: KeywordDocuRequest,
   route: Awaited<ReturnType<typeof getKeywordDocuRoute>>
 ) {
   if (!route) throw new Error("No supported ABAP keyword documentation route was found.")
   const { keyword, topicId, language, version, format } = request
   const html = topicId
-    ? await getKeywordDocuTopic(client, route, topicId, language, version, keyword)
-    : await searchKeywordDocu(client, route, keyword ?? "", language, version)
+    ? await client.getKeywordDocuTopic(route, topicId, language, version, keyword)
+    : await client.searchKeywordDocu(route, keyword ?? "", language, version)
   const label = topicId ? `topic ${topicId}` : `Search "${keyword}"`
   return formatPage(readDocuPage(html, topicId), format, label, route.kind === "legacy", keyword)
 }
 
 async function readKeywordDocumentation(request: KeywordDocuRequest): Promise<string> {
   const { connectionId } = request
-  let client: DocuClient
+  let client: ADTClient
   try {
     client = getClient(connectionId)
   } catch (error) {

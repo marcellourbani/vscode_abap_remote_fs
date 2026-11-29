@@ -20,19 +20,13 @@ vi.mock("./toolRegistry", () => ({
 }))
 vi.mock("./toolGuard", () => ({ assertToolInvocationAuthorized: vi.fn() }))
 vi.mock("./abapKeywordDocu/keywordDocuAdt", () => ({
-  getKeywordDocuRoute: vi.fn(),
-  searchKeywordDocu: vi.fn(),
-  getKeywordDocuTopic: vi.fn()
+  getKeywordDocuRoute: vi.fn()
 }))
 
 import type { Mock } from "vitest"
 import { AbapKeywordDocuTool } from "./abapKeywordDocuTool"
 import { getClient } from "../../adt/conections"
-import {
-  getKeywordDocuRoute,
-  getKeywordDocuTopic,
-  searchKeywordDocu
-} from "./abapKeywordDocu/keywordDocuAdt"
+import { getKeywordDocuRoute } from "./abapKeywordDocu/keywordDocuAdt"
 import {
   HITS_HTML,
   INVALID_TOPIC_HTML,
@@ -42,7 +36,12 @@ import {
   TOPIC_HTML
 } from "./abapKeywordDocu/docuFixtures"
 
-const client = { id: "client" }
+const client = {
+  id: "client",
+  searchKeywordDocu: vi.fn(),
+  getKeywordDocuTopic: vi.fn()
+}
+const { searchKeywordDocu, getKeywordDocuTopic } = client
 const ADT_ROUTE = { kind: "adt", url: "/sap/bc/adt/docu/abap/langu" }
 const LEGACY_ROUTE = { kind: "legacy", url: "https://sap.example.com/sap/public/bc/abap/docu" }
 const token = {} as any
@@ -55,6 +54,8 @@ async function run(input: Record<string, unknown>) {
 describe("AbapKeywordDocuTool", () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    client.searchKeywordDocu.mockReset()
+    client.getKeywordDocuTopic.mockReset()
     ;(getClient as Mock).mockReturnValue(client)
     ;(getKeywordDocuRoute as Mock).mockResolvedValue(ADT_ROUTE)
   })
@@ -98,7 +99,7 @@ describe("AbapKeywordDocuTool", () => {
   test("returns hit lists without fetching any topic", async () => {
     ;(searchKeywordDocu as Mock).mockResolvedValue(HITS_HTML)
     const text = await run({ connectionId: "dev100", keyword: "DEMO READ" })
-    expect(searchKeywordDocu).toHaveBeenCalledWith(client, ADT_ROUTE, "DEMO READ", "EN", "X")
+    expect(searchKeywordDocu).toHaveBeenCalledWith(ADT_ROUTE, "DEMO READ", "EN", "X")
     expect(getKeywordDocuTopic).not.toHaveBeenCalled()
     expect(text).toContain('Search "DEMO READ" matched 2 topics. No topic was fetched')
     expect(text).toContain("Demo Language:\n- DEMO_READ | DEMO READ itab, Statement")
@@ -115,7 +116,7 @@ describe("AbapKeywordDocuTool", () => {
       language: "de",
       version: "5"
     })
-    expect(searchKeywordDocu).toHaveBeenCalledWith(client, ADT_ROUTE, "DEMO", "DE", "5")
+    expect(searchKeywordDocu).toHaveBeenCalledWith(ADT_ROUTE, "DEMO", "DE", "5")
     expect(getKeywordDocuTopic).not.toHaveBeenCalled()
     expect(text).toMatch(/^Topic DEMO_TOPIC\n\n/)
     expect(text).toContain("# DEMO, Demo Operator")
@@ -127,14 +128,7 @@ describe("AbapKeywordDocuTool", () => {
   test("reads a topic by id", async () => {
     ;(getKeywordDocuTopic as Mock).mockResolvedValue(TOPIC_HTML)
     const text = await run({ connectionId: "dev100", topicId: "demo_topic" })
-    expect(getKeywordDocuTopic).toHaveBeenCalledWith(
-      client,
-      ADT_ROUTE,
-      "DEMO_TOPIC",
-      "EN",
-      "X",
-      undefined
-    )
+    expect(getKeywordDocuTopic).toHaveBeenCalledWith(ADT_ROUTE, "DEMO_TOPIC", "EN", "X", undefined)
     expect(searchKeywordDocu).not.toHaveBeenCalled()
     expect(text).toMatch(/^Topic DEMO_TOPIC\n\n/)
   })
@@ -168,7 +162,6 @@ describe("AbapKeywordDocuTool", () => {
     ;(getKeywordDocuTopic as Mock).mockResolvedValue(TOPIC_HTML)
     const text = await run({ connectionId: "dev100", keyword: "LOOP AT", topicId: "DEMO_TOPIC" })
     expect(getKeywordDocuTopic).toHaveBeenCalledWith(
-      client,
       LEGACY_ROUTE,
       "DEMO_TOPIC",
       "EN",
