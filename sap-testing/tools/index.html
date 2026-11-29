@@ -21,7 +21,7 @@
       
       
       <link rel="icon" href="../../assets/images/favicon.png">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.0">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
     
     
       
@@ -3893,15 +3893,15 @@
 </tr>
 <tr>
 <td><code>abapfs_verify_test_data_usage</code></td>
-<td>Cross-checks a script against its case and data spec: data keys must match, and every table in <code>se16nTables</code> must have matching SE16N proof</td>
+<td>Cross-checks a script against its case and data spec: data keys must match, and by default every table in <code>se16nTables</code> must have matching SE16N proof. Explicit scope can bypass that proof, not data dependencies</td>
 </tr>
 <tr>
 <td><code>abapfs_check_test_data</code></td>
-<td>Pre-flight check: resolves every case's data for a program on a given system and reports what's missing — before you waste a test run finding out</td>
+<td>Resolves managed sidecars on a system; optional <code>tcIds</code> limits checks to selected cases. Cases without sidecars are skipped, not certified; inline inputs are not validated</td>
 </tr>
 <tr>
 <td><code>abapfs_run_playwright_tests</code></td>
-<td>Replaces terminal <code>npx playwright test</code>. Runs exact <code>tcIds</code> or a whole program; independent cases may run across up to 5 workers after one login, while dependent/shared-state cases stay in ordered sequential batches. Stops after 3 failures by default (<code>maxFailures</code> cap 10) and rejects incomplete SE16N proof</td>
+<td>Replaces terminal <code>npx playwright test</code>. Runs exact <code>tcIds</code> or a whole program; independent cases may run across up to 5 runner processes, each with its own SAP session, while dependent/shared-state cases stay in ordered sequential batches. Failure stopping is per runner (default 3, cap 10), not invocation-wide. Start sequentially and reduce concurrency if browsers or SAP slow down. Returns per-call diagnostics and by default rejects incomplete SE16N proof</td>
 </tr>
 <tr>
 <td><code>abapfs_build_evidence_report</code></td>
@@ -3916,6 +3916,7 @@
 <h2 id="two-tools-that-push-back">Two tools that push back<a class="headerlink" href="#two-tools-that-push-back" title="Permanent link">&para;</a></h2>
 <p><code>abapfs_build_test_index</code> and <code>abapfs_run_playwright_tests</code> are deliberately gated: Copilot has to certify that the required review or readiness check actually happened before either will run. If Copilot tries to skip ahead, the tool rejects the call.</p>
 <p>This is why you'll sometimes see Copilot go back and do something it seemed to have finished — the tool told it to. Details in the <a href="../technical-reference/#quality-gates">Technical Reference</a>.</p>
+<p>For an explicit user-directed workflow exception, both tools accept <code>skipWorkflowValidation: true</code> with a nonblank <code>overrideReason</code> describing the user's request. The index tool then skips reviewer certification, source-snapshot validation, and SQL/mixed table-declaration requirements; omitted snapshots do not receive a new analysis certification. The runner skips prerequisite certification and SE16N workflow proof. <code>abapfs_verify_test_data_usage</code> accepts the same flags to skip SE16N proof while retaining data-key/resolver checks. Do not provide a false certification for skipped work. Authorization, target configuration, executable-resource checks, and case-format validation where applicable remain enforced. Tool output identifies the bypassed checks and the reason; it is not evidence that those checks passed.</p>
 <h2 id="if-copilot-says-a-tool-is-missing">If Copilot says a tool is missing<a class="headerlink" href="#if-copilot-says-a-tool-is-missing" title="Permanent link">&para;</a></h2>
 <p>VS Code doesn't always surface every tool to the model straight away, and <code>abapfs_run_playwright_tests</code> is the one that most often goes missing. Copilot is instructed to search for a tool by name before giving up, and to tell you rather than improvise — so if it reports a missing tool, that's a genuine report, not a mistake.</p>
 <p>Starting a new chat usually clears it. What Copilot must never do is substitute a terminal command; there is no <code>npx playwright test</code> route here.</p>
@@ -4017,7 +4018,7 @@
       <script id="__config" type="application/json">{"annotate": null, "base": "../..", "features": ["navigation.sections", "navigation.top", "navigation.footer", "navigation.tracking", "search.suggest", "search.highlight", "content.code.copy"], "search": "../../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
     
     
-      <script src="../../assets/javascripts/bundle.c21346df.min.js"></script>
+      <script src="../../assets/javascripts/bundle.a5f9d56c.min.js"></script>
       
     
   </body>

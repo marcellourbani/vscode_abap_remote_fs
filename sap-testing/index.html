@@ -21,7 +21,7 @@
       
       
       <link rel="icon" href="../assets/images/favicon.png">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.0">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
     
     
       
@@ -2607,6 +2607,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#quick-checks-and-user-directed-scope" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Quick checks and user-directed scope
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#why-its-built-this-way" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3863,6 +3874,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#quick-checks-and-user-directed-scope" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Quick checks and user-directed scope
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#why-its-built-this-way" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3964,8 +3986,15 @@
 </tr>
 </tbody>
 </table>
+<h2 id="quick-checks-and-user-directed-scope">Quick checks and user-directed scope<a class="headerlink" href="#quick-checks-and-user-directed-scope" title="Permanent link">&para;</a></h2>
+<p>The seven-phase workflow is the default for building a comprehensive suite, not a prerequisite for every testing request. A valid configured test folder is always required: it gates the entire testing feature, including its skills and agents. You control the testing scope, not that prerequisite. For example:</p>
+<blockquote>
+<p>Just sanity-test this report: open it, execute it with the agreed inputs, and check it doesn't dump. Don't build a regression suite or a Word report.</p>
+</blockquote>
+<p>Copilot can perform that smoke check directly, using the framework as technical guidance without requiring analysis documents, reviewer approvals, or the other suite artifacts. If the bundled runner is needed, it still needs a minimal executable spec and any inputs that spec actually consumes. Copilot should acknowledge the narrower scope once, not ask you to waive every phase individually. The same applies to testing one specific piece of report logic. User-supplied or verified values may be placed directly in that spec without separate data files; reusable suites still use the per-system data model by default. Screenshots stay enabled, including for smoke checks, unless you explicitly say they are not needed.</p>
+<p>Workflow overrides never waive safety, authorization, security, or truthful reporting. Executing a report can change real SAP data; a smoke request is not blanket permission for consequential writes. Results must state what was actually observed and what was not checked: an execution without an observed dump does not prove business correctness or regression coverage.</p>
 <h2 id="why-its-built-this-way">Why it's built this way<a class="headerlink" href="#why-its-built-this-way" title="Permanent link">&para;</a></h2>
-<p>A test that passes for the wrong reason is worse than no test. So the framework deliberately slows Copilot down: work is split into seven phases, each producing artifacts on disk, and three of them are checked by an independent reviewer agent before the work is allowed to continue. Copilot cannot skip ahead — the tools that build the test index and run the tests refuse to run until the earlier steps have genuinely been done.</p>
+<p>A test that passes for the wrong reason is worse than no test. So the framework deliberately slows Copilot down: work is split into seven phases, each producing artifacts on disk, and three of them are checked by an independent reviewer agent before the work is allowed to continue. By default, the index and runner tools require workflow certifications and the runner checks SE16N proof. An explicit user-directed workflow exception can waive those checks; it must not be represented as completed review or verification.</p>
 <p>The other consequence is that <strong>every phase can run in its own chat</strong>. The artifacts on disk are the handoff, not the conversation, so you can analyse a program today and design cases next week without losing anything.</p>
 <h2 id="what-to-expect">What to expect<a class="headerlink" href="#what-to-expect" title="Permanent link">&para;</a></h2>
 <p>Set your expectations before you start, because this is not a push-button that turns a program into a finished test suite.</p>
@@ -4089,7 +4118,7 @@
       <script id="__config" type="application/json">{"annotate": null, "base": "..", "features": ["navigation.sections", "navigation.top", "navigation.footer", "navigation.tracking", "search.suggest", "search.highlight", "content.code.copy"], "search": "../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
     
     
-      <script src="../assets/javascripts/bundle.c21346df.min.js"></script>
+      <script src="../assets/javascripts/bundle.a5f9d56c.min.js"></script>
       
     
   </body>

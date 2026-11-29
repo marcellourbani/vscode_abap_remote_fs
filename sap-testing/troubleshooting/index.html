@@ -21,7 +21,7 @@
       
       
       <link rel="icon" href="../../assets/images/favicon.png">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.0">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
     
     
       
@@ -2943,6 +2943,39 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#tests-time-out-when-several-scripts-run-together" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Tests time out when several scripts run together
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#a-multiple-logon-dialog-stops-the-run" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        A Multiple Logon dialog stops the run
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#an-intentional-validation-error-test-fails-before-checking-its-message" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        An intentional validation-error test fails before checking its message
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#cases-come-back-blocked-instead-of-passed-or-failed" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -4164,6 +4197,39 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#tests-time-out-when-several-scripts-run-together" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Tests time out when several scripts run together
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#a-multiple-logon-dialog-stops-the-run" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        A Multiple Logon dialog stops the run
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#an-intentional-validation-error-test-fails-before-checking-its-message" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        An intentional validation-error test fails before checking its message
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#cases-come-back-blocked-instead-of-passed-or-failed" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -4325,6 +4391,13 @@
 <h3 id="the-test-fails-on-a-sap-logon-screen">The test fails on a SAP logon screen<a class="headerlink" href="#the-test-fails-on-a-sap-logon-screen" title="Permanent link">&para;</a></h3>
 <p>Auto-login didn't produce a session. Two normal causes: the connection has <code>webGuiAutoLogin</code> turned off, or the system doesn't issue reentrance tickets.</p>
 <p>Check the <strong>ABAP FS</strong> output channel at Debug level and look for <code>[sso]</code> lines — they name the cause directly, and distinguish an authentication problem from a test problem. Never work around this by putting credentials in a test script; Copilot is instructed to refuse.</p>
+<h3 id="tests-time-out-when-several-scripts-run-together">Tests time out when several scripts run together<a class="headerlink" href="#tests-time-out-when-several-scripts-run-together" title="Permanent link">&para;</a></h3>
+<p>Parallel runs open separate browsers and SAP sessions. Your computer may run out of CPU or memory, or SAP may respond more slowly under the added load. Ask Copilot to inspect the returned report/log/trace folder, reduce concurrency, and rerun only the affected cases sequentially once other runs finish. A timeout under load is not, by itself, proof of an application defect; keep both run outcomes in the report.</p>
+<p>Start with sequential execution. If independent cases pass reliably, try two concurrent runners before increasing further. Other active chats, browser sessions, and tool calls count toward the real load. Do not run the same case on the same system concurrently: its evidence/cache folders are shared.</p>
+<h3 id="a-multiple-logon-dialog-stops-the-run">A Multiple Logon dialog stops the run<a class="headerlink" href="#a-multiple-logon-dialog-stops-the-run" title="Permanent link">&para;</a></h3>
+<p>ABAP FS will not terminate your other SAP sessions. Use fewer concurrent runners or resolve the system's multiple-logon policy with your administrator. Do not choose an option that ends another person's or another test's session.</p>
+<h3 id="an-intentional-validation-error-test-fails-before-checking-its-message">An intentional validation-error test fails before checking its message<a class="headerlink" href="#an-intentional-validation-error-test-fails-before-checking-its-message" title="Permanent link">&para;</a></h3>
+<p>SAP error statuses fail ordinary interactions immediately. Negative validation tests use the runtime's one-action <code>expectBusinessError</code> assertion with the expected message. Missing or different messages, dumps, and session loss still fail; ignoring an exception is not a passing negative test.</p>
 <h3 id="cases-come-back-blocked-instead-of-passed-or-failed">Cases come back BLOCKED instead of passed or failed<a class="headerlink" href="#cases-come-back-blocked-instead-of-passed-or-failed" title="Permanent link">&para;</a></h3>
 <p>Blocked means the test never reached SAP because its data wasn't ready. It's a data problem, not a bug in the program.</p>
 <p>Run phase 5 again for that system (<code>prepare-data</code>) and re-run. Copilot separates blocked from failed in its report for exactly this reason — six blocked cases and six failures mean very different things.</p>
@@ -4443,7 +4516,7 @@
       <script id="__config" type="application/json">{"annotate": null, "base": "../..", "features": ["navigation.sections", "navigation.top", "navigation.footer", "navigation.tracking", "search.suggest", "search.highlight", "content.code.copy"], "search": "../../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
     
     
-      <script src="../../assets/javascripts/bundle.c21346df.min.js"></script>
+      <script src="../../assets/javascripts/bundle.a5f9d56c.min.js"></script>
       
     
   </body>
