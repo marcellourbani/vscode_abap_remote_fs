@@ -4,6 +4,10 @@
  * This dynamically wraps all VS Code Language Model tools registered by ABAP FS
  * and exposes them as MCP tools for external AI clients (Cursor, Claude Desktop, etc.)
  *
+ * One endpoint serves both protocol eras:
+ * - 2025-era clients open a session with `initialize` (stateful Streamable HTTP)
+ * - 2026-07-28 clients use `server/discover` and stateless per-request envelopes
+ *
  * Usage in other AI tools config:
  * {
  *   "mcpServers": {
@@ -16,28 +20,45 @@
 
 import * as vscode from "vscode"
 import * as http from "http"
-import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js"
-import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js"
-import { isInitializeRequest } from "@modelcontextprotocol/sdk/types.js"
+import {
+  createMcpHandler,
+  isInitializeRequest,
+  isJsonContentType,
+  isLegacyRequest,
+  type McpHttpHandler
+} from "@modelcontextprotocol/server"
+import type { SkillCatalog } from "@modelcontextprotocol/server/ext/skills"
+import {
+  NodeStreamableHTTPServerTransport,
+  toNodeHandler,
+  toWebRequest,
+  type NodeMcpRequestHandler
+} from "@modelcontextprotocol/node"
 import { randomUUID } from "crypto"
-import { z } from "zod"
 import { log } from "../lib"
-import { toolRegistry } from "./lm-tools/toolRegistry"
-import { createMcpAuthorizedOptions } from "./lm-tools/toolGuard"
+import { isSkillEnabled, loadMcpSkills, mcpSkillsRoot } from "./mcpSkills"
+import { createMcpServer } from "./mcpTools"
 import { funWindow as window } from "./funMessenger"
-import { getDiagnosticsForUri } from "./lm-tools/mcpGetDiagnosticsTool"
 // ============================================================================
 // TYPES
 // ============================================================================
+
+interface ModernLeg {
+  handler: McpHttpHandler
+  serve: NodeMcpRequestHandler
+}
 
 interface McpServerState {
   httpServer: http.Server | null
   isRunning: boolean
   port: number
+  skills: SkillCatalog | undefined
+  modern: ModernLeg | undefined
+  skillSettingsListener: vscode.Disposable | undefined
 }
 
 // Map to store transports by session ID
-const transports: { [sessionId: string]: StreamableHTTPServerTransport } = {}
+const transports: { [sessionId: string]: NodeStreamableHTTPServerTransport } = {}
 
 // ============================================================================
 // STATE & SETTINGS
@@ -46,7 +67,10 @@ const transports: { [sessionId: string]: StreamableHTTPServerTransport } = {}
 const state: McpServerState = {
   httpServer: null,
   isRunning: false,
-  port: 4847
+  port: 4847,
+  skills: undefined,
+  modern: undefined,
+  skillSettingsListener: undefined
 }
 
 /**
@@ -104,305 +128,6 @@ export function validateApiKey(req: http.IncomingMessage): boolean {
 }
 
 // ============================================================================
-// JSON SCHEMA TO ZOD CONVERTER
-// ============================================================================
-
-/**
- * Convert a JSON Schema property to a Zod schema.
- * This is a simplified converter that handles the most common cases.
- */
-export function jsonSchemaPropertyToZod(
-  propSchema: Record<string, unknown>,
-  isRequired: boolean
-): z.ZodTypeAny {
-  const type = propSchema.type as string | undefined
-  const description = propSchema.description as string | undefined
-
-  let zodType: z.ZodTypeAny
-
-  switch (type) {
-    case "string":
-      if (propSchema.enum && Array.isArray(propSchema.enum)) {
-        // Handle enum strings
-        const enumValues = propSchema.enum as [string, ...string[]]
-        zodType = z.enum(enumValues)
-      } else {
-        zodType = z.string()
-      }
-      break
-    case "number":
-    case "integer":
-      zodType = z.number()
-      break
-    case "boolean":
-      zodType = z.boolean()
-      break
-    case "array":
-      const itemsSchema = propSchema.items as Record<string, unknown> | undefined
-      if (itemsSchema) {
-        zodType = z.array(jsonSchemaPropertyToZod(itemsSchema, true))
-      } else {
-        zodType = z.array(z.unknown())
-      }
-      break
-    case "object":
-      const objProperties = propSchema.properties as
-        Record<string, Record<string, unknown>> | undefined
-      const objRequired = (propSchema.required as string[]) || []
-      if (objProperties) {
-        const shape: Record<string, z.ZodTypeAny> = {}
-        for (const [key, value] of Object.entries(objProperties)) {
-          shape[key] = jsonSchemaPropertyToZod(value, objRequired.includes(key))
-        }
-        zodType = z.object(shape)
-      } else {
-        zodType = z.record(z.string(), z.unknown())
-      }
-      break
-    default:
-      // Unknown or missing type - accept anything
-      zodType = z.unknown()
-  }
-
-  // Add description if present
-  if (description) {
-    zodType = zodType.describe(description)
-  }
-
-  // Make optional if not required
-  if (!isRequired) {
-    zodType = zodType.optional()
-  }
-
-  return zodType
-}
-
-/**
- * Convert a full JSON Schema (with properties) to a Zod object schema.
- */
-export function jsonSchemaToZod(
-  jsonSchema: Record<string, unknown> | undefined
-): Record<string, z.ZodTypeAny> {
-  if (!jsonSchema) {
-    return {}
-  }
-
-  const properties = jsonSchema.properties as Record<string, Record<string, unknown>> | undefined
-  const required = (jsonSchema.required as string[]) || []
-
-  if (!properties) {
-    return {}
-  }
-
-  const zodShape: Record<string, z.ZodTypeAny> = {}
-
-  for (const [propName, propSchema] of Object.entries(properties)) {
-    zodShape[propName] = jsonSchemaPropertyToZod(propSchema, required.includes(propName))
-  }
-
-  return zodShape
-}
-
-// ============================================================================
-// DYNAMIC TOOL WRAPPER
-// ============================================================================
-
-// Tag used to identify ABAP FS tools
-const ABAP_FS_TAG = "abap-fs"
-const EDIT_TOOL_NAMES = new Set(["replace_string_in_abap_object"])
-
-export function isMcpExposedTool(
-  tool: { name: string; tags: readonly string[] },
-  exposeEditTools: boolean
-): boolean {
-  if (!tool.tags.includes(ABAP_FS_TAG)) return false
-  return exposeEditTools || !EDIT_TOOL_NAMES.has(tool.name)
-}
-
-/**
- * Create an MCP server that dynamically wraps all VS Code LM tools
- */
-function createMcpServer(): McpServer {
-  const server = new McpServer({
-    name: "abap-fs",
-    version: "1.0.0"
-  })
-
-  // Get all registered LM tools and filter to only ABAP FS tools
-  const exposeEditTools = vscode.workspace
-    .getConfiguration("abapfs.mcpServer")
-    .get<boolean>("exposeEditTool", true)
-  const abapTools = vscode.lm.tools.filter(tool => isMcpExposedTool(tool, exposeEditTools))
-
-  for (const tool of abapTools) {
-    const toolName = tool.name
-    const toolDescription = tool.description || `ABAP FS tool: ${toolName}`
-    const inputSchema = tool.inputSchema as Record<string, unknown> | undefined
-
-    // Convert JSON Schema to Zod schema
-    const zodSchema = jsonSchemaToZod(inputSchema)
-
-    // Register each LM tool as an MCP tool
-    server.registerTool(
-      toolName,
-      {
-        title: toolName.replace(/_/g, " ").replace(/\b\w/g, c => c.toUpperCase()),
-        description: toolDescription,
-        inputSchema: zodSchema
-      },
-      async (args: Record<string, unknown>) => {
-        try {
-          const tokenSource = new vscode.CancellationTokenSource()
-
-          // Look up the tool instance from our shared registry so we can
-          // call invoke() directly, bypassing vscode.lm.invokeTool() and
-          // its prepareInvocation confirmation dialog pipeline.
-          const registeredTool = toolRegistry.get(toolName)
-          let result: vscode.LanguageModelToolResult
-
-          if (registeredTool) {
-            const authorizedOptions = createMcpAuthorizedOptions(args)
-            const invokeResult = await registeredTool.invoke(
-              authorizedOptions as vscode.LanguageModelToolInvocationOptions<any>,
-              tokenSource.token
-            )
-            if (!invokeResult) {
-              throw new Error(`Tool ${toolName} returned no result`)
-            }
-            result = invokeResult
-          } else {
-            result = await vscode.lm.invokeTool(
-              toolName,
-              { input: args, toolInvocationToken: undefined },
-              tokenSource.token
-            )
-          }
-
-          const textParts: string[] = []
-
-          for await (const part of result.content) {
-            if (part instanceof vscode.LanguageModelTextPart) {
-              textParts.push(part.value)
-            } else if (typeof part === "object" && part !== null && "value" in part) {
-              const partWithValue = part as { value: unknown }
-              if (typeof partWithValue.value === "string") {
-                textParts.push(partWithValue.value)
-              } else {
-                textParts.push(JSON.stringify(partWithValue.value))
-              }
-            } else {
-              textParts.push(JSON.stringify(part))
-            }
-          }
-
-          const resultText = textParts.join("\n")
-
-          return {
-            content: [
-              {
-                type: "text" as const,
-                text: resultText
-              }
-            ]
-          }
-        } catch (error) {
-          const errorMessage = error instanceof Error ? error.message : String(error)
-
-          return {
-            content: [
-              {
-                type: "text" as const,
-                text: `❌ Error invoking ${toolName}: ${errorMessage}`
-              }
-            ],
-            isError: true
-          }
-        }
-      }
-    )
-  }
-
-  // ============================================================================
-  // MCP-ONLY TOOLS (not available as VS Code LM tools)
-  // ============================================================================
-
-  // Get Diagnostics - returns syntax errors/warnings for a given ABAP file
-  server.registerTool(
-    "get_abap_diagnostics",
-    {
-      title: "Get ABAP Diagnostics",
-      description:
-        "Get syntax errors, warnings, and other diagnostics for an ABAP source file. " +
-        "Returns all problems detected by the ABAP language server (syntax check results). " +
-        "Optionally filter by source (abapfs or abaplint) and severity (error, warning, info, or hint). " +
-        "Results are paged; use the returned resultId and nextStart to read subsequent pages. " +
-        "Use this after editing code with replace_string_in_abap_object to verify there are no syntax errors. " +
-        "Always call this after making code changes.\n\n" +
-        "Prerequisite: Use abapfs_get_workspace_uri to get the fileUri.",
-      inputSchema: {
-        fileUri: z
-          .string()
-          .optional()
-          .describe(
-            "The full workspace URI of the ABAP source file. " +
-              "Get this using abapfs_get_workspace_uri. Required when starting a new request."
-          ),
-        source: z
-          .enum(["abapfs", "abaplint", "all"])
-          .optional()
-          .describe("Filter by Diagnostic.source. Defaults to all sources."),
-        severity: z
-          .enum(["error", "warning", "info", "hint", "all"])
-          .optional()
-          .describe("Filter by VS Code diagnostic severity. Defaults to all severities."),
-        resultId: z
-          .string()
-          .optional()
-          .describe(
-            "Continue reading a previously returned result. When paging, omit fileUri, source, and severity; the cached result retains the original file and filters."
-          ),
-        resultStart: z
-          .number()
-          .int()
-          .min(1)
-          .optional()
-          .describe("One-based first result to return."),
-        resultEnd: z
-          .number()
-          .int()
-          .min(1)
-          .optional()
-          .describe("One-based inclusive last result to return.")
-      }
-    },
-    async (args: Record<string, unknown>) => {
-      try {
-        const result = await getDiagnosticsForUri({
-          fileUri: args.fileUri as string | undefined,
-          source: args.source as "abapfs" | "abaplint" | "all" | undefined,
-          severity: args.severity as "error" | "warning" | "info" | "hint" | "all" | undefined,
-          resultId: args.resultId as string | undefined,
-          resultStart: args.resultStart as number | undefined,
-          resultEnd: args.resultEnd as number | undefined
-        })
-
-        return {
-          content: [{ type: "text" as const, text: result }]
-        }
-      } catch (error) {
-        const errorMessage = error instanceof Error ? error.message : String(error)
-        return {
-          content: [{ type: "text" as const, text: `❌ Error: ${errorMessage}` }],
-          isError: true
-        }
-      }
-    }
-  )
-
-  return server
-}
-
-// ============================================================================
 // HTTP SERVER WITH STREAMABLE HTTP TRANSPORT (Per-Session)
 // ============================================================================
 
@@ -425,7 +150,44 @@ async function parseJsonBody(req: http.IncomingMessage): Promise<unknown> {
   })
 }
 
-async function startHttpServer(): Promise<void> {
+/**
+ * 2026-07-28 clients are stateless: every request gets a fresh server from the same factory.
+ * Legacy traffic never reaches this leg; it keeps its sessionful transports below.
+ */
+function createModernLeg(): ModernLeg {
+  const handler = createMcpHandler(() => createMcpServer(state.skills), {
+    legacy: "reject",
+    onerror: error => log(`MCP request failed: ${error.message}`)
+  })
+  return { handler, serve: toNodeHandler(handler) }
+}
+
+/**
+ * Whether a session-less POST belongs to the 2026-07-28 era (server/discover or an
+ * enveloped request), using the SDK's own classifier.
+ */
+async function isModernRequest(req: http.IncomingMessage, body: unknown): Promise<boolean> {
+  if (!isJsonContentType(req.headers["content-type"])) return false
+  return !(await isLegacyRequest(await toWebRequest(req, body), body))
+}
+
+/**
+ * Follow abapfs.skills.enabledSkills live, as Copilot chat does. Sessions are told by the
+ * catalog itself; stateless 2026-07-28 clients through the modern leg's notifier.
+ */
+function watchSkillSettings(): vscode.Disposable {
+  return vscode.workspace.onDidChangeConfiguration(async event => {
+    if (!event.affectsConfiguration("abapfs.skills.enabledSkills") || !state.skills) return
+    try {
+      const changes = await state.skills.reload()
+      if (changes.listChanged) state.modern?.handler.notify.resourcesChanged()
+    } catch (error) {
+      log(`MCP skills reload failed: ${error instanceof Error ? error.message : String(error)}`)
+    }
+  })
+}
+
+async function startHttpServer(extensionPath: string): Promise<void> {
   if (state.isRunning) {
     return
   }
@@ -433,6 +195,9 @@ async function startHttpServer(): Promise<void> {
   // Get configured port from settings
   const settings = getMcpSettings()
   state.port = settings.port
+  state.skills = await loadMcpSkills(mcpSkillsRoot(extensionPath), isSkillEnabled)
+  state.modern = createModernLeg()
+  state.skillSettingsListener = watchSkillSettings()
 
   state.httpServer = http.createServer(async (req, res) => {
     if (req.method === "OPTIONS") {
@@ -476,14 +241,14 @@ async function startHttpServer(): Promise<void> {
         try {
           const body = await parseJsonBody(req)
 
-          let transport: StreamableHTTPServerTransport
+          let transport: NodeStreamableHTTPServerTransport
 
           if (sessionId && transports[sessionId]) {
             // Reuse existing transport for this session
             transport = transports[sessionId]
           } else if (!sessionId && isInitializeRequest(body)) {
             // New initialization request - create new transport and server
-            transport = new StreamableHTTPServerTransport({
+            transport = new NodeStreamableHTTPServerTransport({
               sessionIdGenerator: () => randomUUID(),
               onsessioninitialized: (newSessionId: string) => {
                 transports[newSessionId] = transport
@@ -499,11 +264,14 @@ async function startHttpServer(): Promise<void> {
             }
 
             // Create a new MCP server instance and connect it to this transport
-            const server = createMcpServer()
+            const server = createMcpServer(state.skills)
             await server.connect(transport)
 
             // Handle the initialization request
             await transport.handleRequest(req, res, body)
+            return
+          } else if (!sessionId && state.modern && (await isModernRequest(req, body))) {
+            await state.modern.serve(req, res, body)
             return
           } else {
             // Invalid request - no session ID and not an initialization request
@@ -635,7 +403,12 @@ function stopServer(): void {
     state.httpServer.close()
     state.httpServer = null
   }
+  void state.modern?.handler.close()
+  state.skillSettingsListener?.dispose()
+  state.modern = undefined
+  state.skillSettingsListener = undefined
   state.isRunning = false
+  state.skills = undefined
 }
 
 // ============================================================================
@@ -716,7 +489,7 @@ export async function startMcpServerCommand(
   }
 
   try {
-    await startHttpServer()
+    await startHttpServer(context.extensionPath)
     context.subscriptions.push({
       dispose: () => {
         stopServer()

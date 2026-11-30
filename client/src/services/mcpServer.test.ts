@@ -2,8 +2,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 
 /**
  * Tests for mcpServer.ts
- * Tests the JSON Schema to Zod converter (jsonSchemaPropertyToZod/jsonSchemaToZod),
- * API key validation logic, and exported server lifecycle functions.
+ * Tests API key validation logic and exported server lifecycle functions.
+ * What the server offers (tools, skills) is covered by mcpTools.test.ts and mcpSkills.test.ts.
  */
 
 vi.mock("vscode", () => ({
@@ -14,7 +14,8 @@ vi.mock("vscode", () => ({
       }),
       update: vi.fn()
     }),
-    workspaceFolders: []
+    workspaceFolders: [],
+    onDidChangeConfiguration: vi.fn(() => ({ dispose: vi.fn() }))
   },
   lm: { tools: [], invokeTool: vi.fn() },
   window: {
@@ -62,68 +63,32 @@ vi.mock("../lib", () => ({
   log: vi.fn()
 }))
 
-vi.mock("./lm-tools/toolRegistry", () => ({
-  toolRegistry: { get: vi.fn().mockReturnValue(undefined) }
+vi.mock("./mcpTools", () => ({
+  createMcpServer: vi.fn(() => ({ connect: vi.fn() }))
 }))
 
-vi.mock("./lm-tools/mcpReplaceStringTool", () => ({
-  executeReplace: vi.fn()
+vi.mock("./mcpSkills", () => ({
+  isSkillEnabled: vi.fn(() => true),
+  loadMcpSkills: vi.fn(async () => undefined),
+  mcpSkillsRoot: vi.fn(() => "/fake/skills")
 }))
 
-vi.mock("./lm-tools/mcpGetDiagnosticsTool", () => ({
-  getDiagnosticsForUri: vi.fn()
-}))
-
-// Mock MCP SDK modules
-vi.mock("@modelcontextprotocol/sdk/server/mcp.js", () => ({
-  McpServer: vi.fn().mockImplementation(function () {
-    return { registerTool: vi.fn(), connect: vi.fn() }
-  })
-}))
-vi.mock("@modelcontextprotocol/sdk/server/streamableHttp.js", () => ({
-  StreamableHTTPServerTransport: vi.fn(class {})
-}))
-vi.mock("@modelcontextprotocol/sdk/types.js", () => ({
-  isInitializeRequest: vi.fn().mockReturnValue(false)
-}))
-
-vi.mock("./lm-tools/toolGuard", () => ({
-  assertToolInvocationAuthorized: vi.fn(),
-  isToolInvocationAuthorized: vi.fn(function () {
-    return true
-  })
+vi.mock("@modelcontextprotocol/node", async importOriginal => ({
+  ...(await importOriginal<typeof import("@modelcontextprotocol/node")>()),
+  NodeStreamableHTTPServerTransport: vi.fn(class {})
 }))
 import * as vscode from "vscode"
 import {
   initializeMcpServer,
   getMcpServerStatus,
   startMcpServerCommand,
-  jsonSchemaPropertyToZod,
-  jsonSchemaToZod,
-  validateApiKey,
-  isMcpExposedTool
+  validateApiKey
 } from "./mcpServer"
 import type { Mock } from "vitest"
 
 vi.mock("../langClient", () => ({
   triggerSyntaxCheck: vi.fn()
 }))
-
-describe("isMcpExposedTool", () => {
-  const edit = { name: "replace_string_in_abap_object", tags: ["abap-fs"] }
-  const read = { name: "abapfs_get_object_source", tags: ["abap-fs"] }
-
-  it("only exposes ABAP FS tools", () => {
-    expect(isMcpExposedTool({ name: "other_tool", tags: ["other"] }, true)).toBe(false)
-    expect(isMcpExposedTool(read, true)).toBe(true)
-  })
-
-  it("exposes the edit tool only when allowed", () => {
-    expect(isMcpExposedTool(edit, true)).toBe(true)
-    expect(isMcpExposedTool(edit, false)).toBe(false)
-    expect(isMcpExposedTool(read, false)).toBe(true)
-  })
-})
 
 describe("mcpServer", () => {
   const mockContext = {
@@ -205,20 +170,6 @@ describe("mcpServer", () => {
 })
 
 // ============================================================================
-// Internal function tests via barrel module pattern (test the logic directly)
-// ============================================================================
-
-describe("mcpServer internals - jsonSchemaToZod converter", () => {
-  // We test the converter logic by starting the server and checking
-  // it doesn't throw on various schema shapes. We can also test via
-  // importing the module and checking it handles edge cases.
-
-  it("module loads without error", () => {
-    expect(async () => await import("./mcpServer")).not.toThrow()
-  })
-})
-
-// ============================================================================
 // API key validation - test the logic directly via black-box HTTP testing
 // ============================================================================
 describe("mcpServer - API key validation logic", () => {
@@ -237,189 +188,6 @@ describe("mcpServer - API key validation logic", () => {
       globalState: { get: vi.fn(), update: vi.fn() }
     } as any
     await expect(initializeMcpServer(ctx)).resolves.not.toThrow()
-  })
-})
-
-// ============================================================================
-// JSON Schema to Zod converter tests
-// ============================================================================
-
-describe("jsonSchemaPropertyToZod", () => {
-  it("converts string type (required)", () => {
-    const zodType = jsonSchemaPropertyToZod({ type: "string" }, true)
-    expect(zodType.parse("hello")).toBe("hello")
-    expect(() => zodType.parse(123)).toThrow()
-  })
-
-  it("converts string type (optional)", () => {
-    const zodType = jsonSchemaPropertyToZod({ type: "string" }, false)
-    expect(zodType.parse(undefined)).toBeUndefined()
-    expect(zodType.parse("hello")).toBe("hello")
-  })
-
-  it("converts number type", () => {
-    const zodType = jsonSchemaPropertyToZod({ type: "number" }, true)
-    expect(zodType.parse(42)).toBe(42)
-    expect(() => zodType.parse("not a number")).toThrow()
-  })
-
-  it("converts integer type (same as number in zod)", () => {
-    const zodType = jsonSchemaPropertyToZod({ type: "integer" }, true)
-    expect(zodType.parse(7)).toBe(7)
-    expect(() => zodType.parse("nope")).toThrow()
-  })
-
-  it("converts boolean type", () => {
-    const zodType = jsonSchemaPropertyToZod({ type: "boolean" }, true)
-    expect(zodType.parse(true)).toBe(true)
-    expect(zodType.parse(false)).toBe(false)
-    expect(() => zodType.parse("true")).toThrow()
-  })
-
-  it("converts array of strings", () => {
-    const zodType = jsonSchemaPropertyToZod({ type: "array", items: { type: "string" } }, true)
-    expect(zodType.parse(["a", "b"])).toEqual(["a", "b"])
-    expect(() => zodType.parse([1, 2])).toThrow()
-  })
-
-  it("converts array with no items schema to array of unknown", () => {
-    const zodType = jsonSchemaPropertyToZod({ type: "array" }, true)
-    expect(zodType.parse([1, "two", true])).toEqual([1, "two", true])
-  })
-
-  it("converts object with properties", () => {
-    const zodType = jsonSchemaPropertyToZod(
-      {
-        type: "object",
-        properties: {
-          name: { type: "string" },
-          age: { type: "number" }
-        },
-        required: ["name"]
-      },
-      true
-    )
-    // name is required, age is optional
-    expect(zodType.parse({ name: "Alice" })).toEqual({ name: "Alice" })
-    expect(zodType.parse({ name: "Bob", age: 30 })).toEqual({ name: "Bob", age: 30 })
-    expect(() => zodType.parse({ age: 25 })).toThrow() // name missing
-  })
-
-  it("converts object without properties to record", () => {
-    const zodType = jsonSchemaPropertyToZod({ type: "object" }, true)
-    expect(zodType.parse({ any: "thing" })).toEqual({ any: "thing" })
-  })
-
-  it("converts enum strings", () => {
-    const zodType = jsonSchemaPropertyToZod(
-      { type: "string", enum: ["red", "green", "blue"] },
-      true
-    )
-    expect(zodType.parse("red")).toBe("red")
-    expect(() => zodType.parse("yellow")).toThrow()
-  })
-
-  it("handles unknown type by accepting anything", () => {
-    const zodType = jsonSchemaPropertyToZod({ type: "foobar" }, true)
-    expect(zodType.parse("anything")).toBe("anything")
-    expect(zodType.parse(123)).toBe(123)
-    expect(zodType.parse(null)).toBe(null)
-  })
-
-  it("handles missing type by accepting anything", () => {
-    const zodType = jsonSchemaPropertyToZod({}, true)
-    expect(zodType.parse("anything")).toBe("anything")
-    expect(zodType.parse(42)).toBe(42)
-  })
-
-  it("attaches description when present", () => {
-    const zodType = jsonSchemaPropertyToZod({ type: "string", description: "A name field" }, true)
-    expect(zodType.description).toBe("A name field")
-  })
-
-  it("handles nested objects", () => {
-    const zodType = jsonSchemaPropertyToZod(
-      {
-        type: "object",
-        properties: {
-          address: {
-            type: "object",
-            properties: {
-              city: { type: "string" },
-              zip: { type: "string" }
-            },
-            required: ["city"]
-          }
-        },
-        required: ["address"]
-      },
-      true
-    )
-    expect(zodType.parse({ address: { city: "Berlin" } })).toEqual({
-      address: { city: "Berlin" }
-    })
-    expect(() => zodType.parse({ address: {} })).toThrow() // city missing
-  })
-
-  it("handles array of objects", () => {
-    const zodType = jsonSchemaPropertyToZod(
-      {
-        type: "array",
-        items: {
-          type: "object",
-          properties: { id: { type: "number" } },
-          required: ["id"]
-        }
-      },
-      true
-    )
-    expect(zodType.parse([{ id: 1 }, { id: 2 }])).toEqual([{ id: 1 }, { id: 2 }])
-    expect(() => zodType.parse([{}])).toThrow() // id missing
-  })
-})
-
-describe("jsonSchemaToZod", () => {
-  it("returns empty object for undefined schema", () => {
-    const result = jsonSchemaToZod(undefined)
-    expect(result).toEqual({})
-  })
-
-  it("returns empty object for schema with no properties", () => {
-    const result = jsonSchemaToZod({ type: "object" })
-    expect(result).toEqual({})
-  })
-
-  it("converts a schema with mixed required and optional fields", () => {
-    const result = jsonSchemaToZod({
-      type: "object",
-      properties: {
-        name: { type: "string" },
-        count: { type: "number" },
-        active: { type: "boolean" }
-      },
-      required: ["name"]
-    })
-
-    expect(Object.keys(result)).toEqual(["name", "count", "active"])
-    // name is required — should reject undefined
-    expect(result.name.parse("test")).toBe("test")
-    expect(() => result.name.parse(undefined)).toThrow()
-    // count is optional — should accept undefined
-    expect(result.count.parse(undefined)).toBeUndefined()
-    expect(result.count.parse(5)).toBe(5)
-  })
-
-  it("converts a schema with no required array (all optional)", () => {
-    const result = jsonSchemaToZod({
-      type: "object",
-      properties: {
-        foo: { type: "string" },
-        bar: { type: "number" }
-      }
-    })
-
-    expect(result.foo.parse(undefined)).toBeUndefined()
-    expect(result.bar.parse(undefined)).toBeUndefined()
   })
 })
 
