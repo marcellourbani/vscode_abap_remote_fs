@@ -350,6 +350,18 @@ All 40 ABAP FS tools are exposed, including:
 | `replace_string_in_abap_object` | Edit ABAP source code (find & replace) |
 | `get_abap_diagnostics`      | Get syntax errors/warnings for a file  |
 
+## Skills
+
+The server also offers the ABAP FS [AI skills](#ai-skills) through the MCP Skills extension, so AI tools that support it can load the same ABAP know-how Copilot uses. Skills are served next to the tools, and clients without skills support simply ignore them.
+
+Shared: Clean ABAP, ABAP Code Review Helper, Code Writing Process, Performance (ECC and HANA), SAP Research, System Personality Report, SAP Customizing, SAP Data Workbook, ADT API Discovery and SAP Background Jobs. A skill comes with every file in its folder, so any reference documents or scripts next to its `SKILL.md` are available too.
+
+Skills you switch off with **ABAP FS: Configure ABAP FS Skills** are hidden from MCP clients as well. The change applies immediately, and connected clients are told the list changed.
+
+## Protocol versions
+
+The server supports clients that start with `initialize` (protocol 2024-11-05 to 2025-11-25) and newer clients that start with `server/discover` (protocol 2026-07-28), on the same URL. Both work over HTTP and over the [stdio bridge](agent-chat/mcp.md#over-stdio-bridge).
+
 ## Write Support
 
 MCP clients can now edit ABAP source code directly. The workflow:
@@ -1489,6 +1501,8 @@ Teaches Copilot to create `.sapwb` files — VS Code notebooks combining ABAP SQ
 
 Skill availability is stored at user level in `abapfs.skills.enabledSkills`. A missing skill entry means enabled; the panel writes `false` for skills that you untick. The setting affects general ABAP FS skills only. Testing skills continue to use the SAP Testing feature gate and are not listed in the general skills panel.
 
+The same setting applies to AI tools connected through the [MCP server](../mcp-server.md#skills): a skill you untick is hidden from them too.
+
 # Heartbeat - Background Monitoring & Reminders
 
 > ⚠️ **BETA FEATURE** - Please report any issues.
@@ -2150,6 +2164,32 @@ Activation compiles your ABAP code and makes it executable — the equivalent of
 | Keyboard shortcut | **Alt+Shift+F3** |
 | Editor toolbar | Click the activation button (lightning icon) |
 | On save | Automatic, if **Auto-activate on save** is enabled in settings |
+
+## Experimental Activation Verification
+
+`abapfs.activation.experimentalVerification` is **off by default**. It is an **application-scoped**
+setting: enable it in User Settings only if you want to try the additional single-object activation
+checks. Workspace and Folder overrides are not supported.
+This workaround is **experimental and brittle**, not a guarantee of atomic activation.
+
+When enabled, ABAP FS compares saved editor text with SAP, checks whether the object remains
+inactive after activation, and tries to recover class methods SAP saved without listing them
+as inactive. Method comparisons reuse the repository formatter's ABAPLint token-aware whitespace
+normalization: repeated horizontal whitespace outside literals is ignored; literal contents are
+preserved. No method reordering or formatting writes are performed. Exact-save verification stays
+stricter, ignoring only CRLF differences and trailing whitespace between tokens. If tokenization
+cannot safely cover the source, comparison falls back to the original text (with CRLF normalized).
+If a source read fails, activation stops rather than silently skipping the check.
+
+Recovery temporarily adds a comment to the affected methods, saves the original source back,
+and activates again. Both saves are read back from SAP, and the final active source is checked
+against the pre-activation snapshot. Recovery stops if the source has changed in the meantime.
+These saves use normal locking and transport selection and can prompt for a transport.
+Interrupted or cancelled recovery can leave partial activation or a temporary comment in SAP;
+review the inactive source before retrying. Concurrent edits are not transactionally protected.
+
+This setting does not change **Load unactivated objects** or explicit batch activation, whose
+existing inactive-list verification remains in place.
 
 ## Mass Activation
 
