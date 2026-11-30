@@ -3474,6 +3474,28 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#skills" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Skills
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#protocol-versions" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Protocol versions
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#write-support" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -4089,6 +4111,28 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#skills" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Skills
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#protocol-versions" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Protocol versions
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#write-support" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -4330,6 +4374,12 @@ Also applies to AI agents plugins for vscode like Cline/Continue/Roo code/... un
 </tr>
 </tbody>
 </table>
+<h2 id="skills">Skills<a class="headerlink" href="#skills" title="Permanent link">&para;</a></h2>
+<p>The server also offers the ABAP FS <a href="../ai/skills/">AI skills</a> through the MCP Skills extension, so AI tools that support it can load the same ABAP know-how Copilot uses. Skills are served next to the tools, and clients without skills support simply ignore them.</p>
+<p>Shared: Clean ABAP, ABAP Code Review Helper, Code Writing Process, Performance (ECC and HANA), SAP Research, System Personality Report, SAP Customizing, SAP Data Workbook, ADT API Discovery and SAP Background Jobs. A skill comes with every file in its folder, so any reference documents or scripts next to its <code>SKILL.md</code> are available too.</p>
+<p>Skills you switch off with <strong>ABAP FS: Configure ABAP FS Skills</strong> are hidden from MCP clients as well. The change applies immediately, and connected clients are told the list changed.</p>
+<h2 id="protocol-versions">Protocol versions<a class="headerlink" href="#protocol-versions" title="Permanent link">&para;</a></h2>
+<p>The server supports clients that start with <code>initialize</code> (protocol 2024-11-05 to 2025-11-25) and newer clients that start with <code>server/discover</code> (protocol 2026-07-28), on the same URL. Both work over HTTP and over the <a href="../agent-chat/mcp/#over-stdio-bridge">stdio bridge</a>.</p>
 <h2 id="write-support">Write Support<a class="headerlink" href="#write-support" title="Permanent link">&para;</a></h2>
 <p>MCP clients can now edit ABAP source code directly. The workflow:</p>
 <ol>

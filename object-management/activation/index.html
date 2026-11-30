@@ -667,6 +667,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#experimental-activation-verification" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Experimental Activation Verification
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#mass-activation" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3830,6 +3841,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#experimental-activation-verification" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Experimental Activation Verification
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#mass-activation" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3888,6 +3910,27 @@
 </tr>
 </tbody>
 </table>
+<h2 id="experimental-activation-verification">Experimental Activation Verification<a class="headerlink" href="#experimental-activation-verification" title="Permanent link">&para;</a></h2>
+<p><code>abapfs.activation.experimentalVerification</code> is <strong>off by default</strong>. It is an <strong>application-scoped</strong>
+setting: enable it in User Settings only if you want to try the additional single-object activation
+checks. Workspace and Folder overrides are not supported.
+This workaround is <strong>experimental and brittle</strong>, not a guarantee of atomic activation.</p>
+<p>When enabled, ABAP FS compares saved editor text with SAP, checks whether the object remains
+inactive after activation, and tries to recover class methods SAP saved without listing them
+as inactive. Method comparisons reuse the repository formatter's ABAPLint token-aware whitespace
+normalization: repeated horizontal whitespace outside literals is ignored; literal contents are
+preserved. No method reordering or formatting writes are performed. Exact-save verification stays
+stricter, ignoring only CRLF differences and trailing whitespace between tokens. If tokenization
+cannot safely cover the source, comparison falls back to the original text (with CRLF normalized).
+If a source read fails, activation stops rather than silently skipping the check.</p>
+<p>Recovery temporarily adds a comment to the affected methods, saves the original source back,
+and activates again. Both saves are read back from SAP, and the final active source is checked
+against the pre-activation snapshot. Recovery stops if the source has changed in the meantime.
+These saves use normal locking and transport selection and can prompt for a transport.
+Interrupted or cancelled recovery can leave partial activation or a temporary comment in SAP;
+review the inactive source before retrying. Concurrent edits are not transactionally protected.</p>
+<p>This setting does not change <strong>Load unactivated objects</strong> or explicit batch activation, whose
+existing inactive-list verification remains in place.</p>
 <h2 id="mass-activation">Mass Activation<a class="headerlink" href="#mass-activation" title="Permanent link">&para;</a></h2>
 <p>When you edit an object that has related inactive objects (e.g. a program with includes, or a class with methods), the extension detects them automatically and shows a selection dialog:</p>
 <ol>
