@@ -1,4 +1,7 @@
 import type { InactiveObjectElement } from "abap-adt-api"
+import { Statements } from "@abaplint/core"
+import { parseAbapFile } from "../../../lib/functions"
+import { normalizeAbapWhitespace } from "../../../lib/abapWhitespace"
 
 /**
  * SAP can store a changed method include as inactive without listing it in the inactive objects
@@ -7,38 +10,63 @@ import type { InactiveObjectElement } from "abap-adt-api"
  * the new one. These helpers find such methods by comparing the active and inactive class source.
  */
 
-const METHOD_START = /^\s*METHOD\s+([^\s.]+)\s*\./i
-const METHOD_END = /^\s*ENDMETHOD\s*\./i
 const LISTED_METHOD = /[#;]name=([^;&#]+)/i
 
-const normalizeLine = (line: string) => line.trim().replace(/\s+/g, " ")
-
-/** Method implementations of a class source, keyed by upper case method name */
-export const methodBodies = (source: string) => {
-  const bodies = new Map<string, string>()
-  let name: string | undefined
-  let lines: string[] = []
-  for (const line of source.split(/\r?\n/)) {
-    if (!name) {
-      name = METHOD_START.exec(line)?.[1].toUpperCase()
-      lines = []
-      continue
+/** Tokenized boundaries avoid treating multiline templates or comments as ABAP statements. */
+const methodRanges = (source: string) => {
+  const parsed = parseAbapFile("zcl_source.clas.abap", source)
+  if (!parsed) throw new Error("Cannot parse class source for activation checks")
+  const offsets = [0]
+  for (let index = 0; index < source.length; index++)
+    if (source[index] === "\n") offsets.push(index + 1)
+  const ranges: { name: string; start: number; end: number }[] = []
+  let current: { name: string; start: number } | undefined
+  for (const statement of parsed.getStatements()) {
+    if (statement.get() instanceof Statements.MethodImplementation) {
+      if (current) throw new Error("Nested method implementation in class source")
+      const end = statement.getLastToken().getEnd()
+      current = {
+        name: statement.getTokens()[1].getStr().toUpperCase(),
+        start: offsets[end.getRow() - 1] + end.getCol() - 1
+      }
+    } else if (statement.get() instanceof Statements.EndMethod) {
+      if (!current) throw new Error("Method end without implementation")
+      const start = statement.getFirstToken().getStart()
+      ranges.push({ ...current, end: offsets[start.getRow() - 1] + start.getCol() - 1 })
+      current = undefined
     }
-    if (!METHOD_END.test(line)) {
-      lines.push(normalizeLine(line))
-      continue
-    }
-    bodies.set(name, lines.filter(Boolean).join("\n"))
-    name = undefined
   }
-  return bodies
+  if (current) throw new Error("Unterminated method implementation")
+  return ranges
 }
+
+const normalizeMethod = (body: string) => {
+  const normalized = body.replace(/\r\n/g, "\n")
+  try {
+    return normalizeAbapWhitespace("zmethod.prog.abap", normalized).trim()
+  } catch {
+    // Unsupported syntax must compare conservatively, never trigger a lossy normalization.
+    return normalized
+  }
+}
+
+/** Preserve all whitespace inside literals; false positives are safer than skipped changes. */
+export const methodBodies = (source: string) =>
+  new Map(
+    methodRanges(source).map(({ name, start, end }) => [
+      name,
+      normalizeMethod(source.slice(start, end))
+    ])
+  )
 
 /** Methods whose inactive implementation differs from the active one, new methods included */
 export const changedMethods = (active: string, inactive: string) => {
   const activeBodies = methodBodies(active)
   return [...methodBodies(inactive)]
-    .filter(([name, body]) => activeBodies.get(name) !== body)
+    .filter(([name, body]) => {
+      const previous = activeBodies.get(name)
+      return previous === undefined || previous !== body
+    })
     .map(([name]) => name)
 }
 
@@ -80,18 +108,14 @@ export const RELIST_MARKER = `" ABAP FS: temporary line, makes SAP list the meth
  * and it skips the ones whose source did not change
  */
 export const markMethods = (source: string, methods: string[]) => {
-  const names = new Set(methods)
-  let current: string | undefined
-  return source
-    .split(/(?<=\n)/)
-    .flatMap(line => {
-      current = METHOD_START.exec(line)?.[1].toUpperCase() || current
-      if (!METHOD_END.test(line) || !current) return [line]
-      const marked = names.has(current)
-      current = undefined
-      return marked ? [`${RELIST_MARKER}\n`, line] : [line]
-    })
-    .join("")
+  const names = new Set(methods.map(name => name.toUpperCase()))
+  const ranges = methodRanges(source).filter(range => names.has(range.name))
+  if (ranges.length !== names.size) throw new Error("Cannot locate every method to relist")
+  const newline = source.includes("\r\n") ? "\r\n" : "\n"
+  let result = source
+  for (const { end } of ranges.reverse())
+    result = `${result.slice(0, end)}${RELIST_MARKER}${newline}${result.slice(end)}`
+  return result
 }
 
 const them = (methods: string[]) => (methods.length === 1 ? "it" : "them")
