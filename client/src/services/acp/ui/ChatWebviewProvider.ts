@@ -2,7 +2,6 @@ import * as vscode from "vscode"
 import { randomUUID } from "node:crypto"
 import { readFileSync } from "node:fs"
 import * as path from "node:path"
-import { marked } from "marked"
 import { SessionManager } from "../core/SessionManager"
 import { SessionUpdateHandler, type SessionUpdateListener } from "../handlers/SessionUpdateHandler"
 import type { ContentBlock, SessionNotification, SubagentUpdate } from "@agentclientprotocol/sdk"
@@ -64,40 +63,11 @@ export class ChatWebviewProvider implements vscode.WebviewViewProvider {
     private readonly sessionManager: SessionManager,
     private readonly sessionUpdateHandler: SessionUpdateHandler
   ) {
-    // Configure marked for safe rendering
-    const markdownRenderer = new marked.Renderer()
-    const renderCode = markdownRenderer.code.bind(markdownRenderer)
-    markdownRenderer.code = token => (token.text.trim() ? renderCode(token) : "")
-    marked.setOptions({
-      breaks: true,
-      gfm: true,
-      renderer: markdownRenderer
-    })
-
     // Register as a session update listener
     this.updateListener = (update: SessionNotification) => {
       this.handleSessionUpdate(update)
     }
     this.sessionUpdateHandler.addListener(this.updateListener)
-  }
-
-  /**
-   * Render markdown text to HTML using marked.
-   */
-  private renderMarkdown(text: string): string {
-    try {
-      return marked.parse(text) as string
-    } catch {
-      return this.escapeHtml(text)
-    }
-  }
-
-  private escapeHtml(text: string): string {
-    return text
-      .replace(/&/g, "&amp;")
-      .replace(/</g, "&lt;")
-      .replace(/>/g, "&gt;")
-      .replace(/"/g, "&quot;")
   }
 
   resolveWebviewView(
@@ -182,16 +152,6 @@ export class ChatWebviewProvider implements vscode.WebviewViewProvider {
           this.sendCurrentState()
           this.postMessage({ type: "mascotActivity", activity: this.mascotActivity })
           break
-        case "renderMarkdown": {
-          // Webview requests markdown rendering for history items
-          const items: Array<{ index: number; text: string }> = message.items || []
-          const rendered = items.map((item: { index: number; text: string }) => ({
-            index: item.index,
-            html: this.renderMarkdown(item.text)
-          }))
-          this.postMessage({ type: "markdownRendered", items: rendered })
-          break
-        }
       }
     })
 
@@ -903,6 +863,36 @@ export class ChatWebviewProvider implements vscode.WebviewViewProvider {
       ["{{CSP_SOURCE}}", webview.cspSource],
       ["{{NONCE}}", nonce],
       ["{{CODICONS_URI}}", codiconsUri.toString()],
+      [
+        "{{MARKED_URI}}",
+        webview
+          .asWebviewUri(
+            vscode.Uri.joinPath(
+              this.extensionUri,
+              "client",
+              "dist",
+              "media",
+              "acp",
+              "marked.umd.js"
+            )
+          )
+          .toString()
+      ],
+      [
+        "{{CHAT_MARKDOWN_URI}}",
+        webview
+          .asWebviewUri(
+            vscode.Uri.joinPath(
+              this.extensionUri,
+              "client",
+              "dist",
+              "media",
+              "acp",
+              "chatMarkdown.js"
+            )
+          )
+          .toString()
+      ],
       ["/* MASCOT_STYLES_PLACEHOLDER */", CHAT_MASCOT_STYLES],
       ["<!-- MASCOT_HTML_PLACEHOLDER -->", CHAT_MASCOT_HTML],
       ["/* MASCOT_SCRIPT_PLACEHOLDER */", CHAT_MASCOT_SCRIPT]

@@ -1270,14 +1270,48 @@
     <div class="label">Loading conversation history…</div>
   </div>
 
+  <script nonce="{{NONCE}}" src="{{MARKED_URI}}"></script>
+  <script nonce="{{NONCE}}" src="{{CHAT_MARKDOWN_URI}}"></script>
   <script nonce="{{NONCE}}">
     const vscode = acquireVsCodeApi();
 /* MASCOT_SCRIPT_PLACEHOLDER */
     const messagesEl = document.getElementById('messages');
-    let shouldAutoScroll = true;
-    messagesEl.addEventListener('scroll', () => {
-      shouldAutoScroll = messagesEl.scrollHeight - messagesEl.clientHeight - messagesEl.scrollTop <= 24;
-    });
+    // Keep bottom-following intent across composer/progress-row layout changes.
+    // A resize is not the user scrolling away from the conversation.
+    function createChatScrollController(element) {
+      let following = true;
+      let height = element.clientHeight;
+      let contentHeight = element.scrollHeight;
+      let frame = null;
+      function rememberSize() {
+        height = element.clientHeight;
+        contentHeight = element.scrollHeight;
+      }
+      function follow() {
+        if (following) element.scrollTop = element.scrollHeight;
+        rememberSize();
+      }
+      function scrollToBottom() {
+        follow();
+        if (frame === null) {
+          frame = requestAnimationFrame(() => {
+            frame = null;
+            follow();
+          });
+        }
+      }
+      element.addEventListener('scroll', () => {
+        if (height !== element.clientHeight || contentHeight !== element.scrollHeight) {
+          scrollToBottom();
+          return;
+        }
+        following = element.scrollHeight - element.clientHeight - element.scrollTop <= 24;
+      });
+      const observer = new ResizeObserver(scrollToBottom);
+      observer.observe(element);
+      return { scrollToBottom };
+    }
+    const chatScroll = createChatScrollController(messagesEl);
     const emptyState = document.getElementById('emptyState');
     const promptInput = document.getElementById('promptInput');
     const sendStopBtn = document.getElementById('sendStopBtn');
@@ -1353,6 +1387,7 @@
     // --- State persistence ---
     let chatHistory = [];
     let sessionState = null;
+    const chatMarkdown = createChatMarkdownRenderer(marked, scrollToBottom);
 
     function saveState() {
       vscode.setState({ chatHistory, sessionState, hasActiveSession, mascotPosition });
@@ -1370,15 +1405,11 @@
       chatMascot.setState({ position: mascotPosition });
       hasActiveSession = false;
 
-      const assistantItems = [];
       for (let i = 0; i < chatHistory.length; i++) {
         const item = chatHistory[i];
         switch (item.kind) {
           case 'message':
             addMessageDOM(item.role, item.text, item.responseMeta);
-            if (item.role === 'assistant') {
-              assistantItems.push({ index: i, text: item.text });
-            }
             break;
           case 'media':
             addMediaDOM(item);
@@ -1396,10 +1427,6 @@
       }
       finalizeCurrentAssistantTurn();
 
-      // Request markdown rendering for all restored assistant messages
-      if (assistantItems.length > 0) {
-        vscode.postMessage({ type: 'renderMarkdown', items: assistantItems });
-      }
     }
 
     // Wait for the extension's live connection state, not the persisted webview flag.
@@ -1695,8 +1722,7 @@
 
     // --- Session/load overlay ---
     const loadOverlay = document.getElementById('loadOverlay');
-    // True while a session/load replay is in progress. Used to suppress
-    // per-chunk markdown rendering until the replay finishes.
+    // True while a session/load replay is in progress.
     let isLoadingSession = false;
     let preLoadState = null;
 
@@ -1745,18 +1771,6 @@
       // Commit any trailing assistant turn captured during the replay.
       finalizeCurrentAssistantTurn();
       if (loadOverlay) loadOverlay.classList.remove('visible');
-      // Batch-render markdown for every assistant message captured during
-      // the replay (avoids per-chunk render storms).
-      const items = [];
-      for (let i = 0; i < chatHistory.length; i++) {
-        const item = chatHistory[i];
-        if (item.kind === 'message' && item.role === 'assistant') {
-          items.push({ index: i, text: item.text });
-        }
-      }
-      if (items.length > 0) {
-        vscode.postMessage({ type: 'renderMarkdown', items });
-      }
       scrollToBottom();
       if (!ok) {
         showNoSession();
@@ -2235,7 +2249,8 @@
       hideEmpty();
       const el = document.createElement('div');
       el.className = 'message ' + role;
-      el.textContent = text;
+      if (role === 'assistant') chatMarkdown.render(el, text);
+      else el.textContent = text;
       if (role === 'assistant' && (isProcessing || responseMeta)) {
         const wrapper = document.createElement('div');
         wrapper.className = 'assistant-response';
@@ -2312,7 +2327,7 @@
     }
 
     function scrollToBottom() {
-      if (shouldAutoScroll) messagesEl.scrollTop = messagesEl.scrollHeight;
+      chatScroll.scrollToBottom();
     }
 
     function getStatusIcon(status) {
@@ -2934,7 +2949,7 @@
           currentAssistantEl.className = 'message assistant';
           currentTurnEl.appendChild(currentAssistantEl);
         }
-        currentAssistantEl.textContent = currentAssistantText;
+        chatMarkdown.schedule(currentAssistantEl, currentAssistantText);
       }
       pendingThinkText = '';
       const el = currentAssistantEl;
@@ -2954,9 +2969,8 @@
       chatHistory.push(item);
       if (activeResponseMetadata) activeResponseMessageIndexes.push(itemIndex);
       saveState();
-      // Replay renders markdown in one batch at loadSessionEnd
-      if (isLoadingSession) return;
-      vscode.postMessage({ type: 'renderMarkdown', items: [{ index: chatHistory.length - 1, text }] });
+      // Render synchronously at every boundary, including replay and cancellation.
+      chatMarkdown.render(el, text);
     }
 
     function closeThoughtSegment() {
@@ -3243,32 +3257,6 @@
           handleSessionInfoUpdate(msg.title);
           break;
 
-        case 'markdownRendered': {
-          // Extension sent back rendered HTML for messages
-          const rendered = msg.items || [];
-          for (const item of rendered) {
-            // Find the DOM element for this history item
-            // For the just-completed streaming message, update the last assistant el
-            const historyItem = chatHistory[item.index];
-            if (!historyItem || historyItem.role !== 'assistant') continue;
-
-            // Find the element — walk all .message.assistant elements
-            const allAssistant = messagesEl.querySelectorAll('.message.assistant:not(.media)');
-            // The item.index tracks position in chatHistory; count only assistant messages up to this index
-            let assistantIdx = 0;
-            for (let i = 0; i < chatHistory.length; i++) {
-              if (i === item.index) break;
-              if (chatHistory[i].kind === 'message' && chatHistory[i].role === 'assistant') assistantIdx++;
-            }
-            const el = allAssistant[assistantIdx];
-            if (el) {
-              el.classList.add('md-rendered');
-              el.innerHTML = item.html;
-            }
-          }
-          scrollToBottom();
-          break;
-        }
       }
     });
 
@@ -3300,7 +3288,7 @@
               currentAssistantEl.className = 'message assistant';
               currentTurnEl.appendChild(currentAssistantEl);
             }
-            currentAssistantEl.textContent = currentAssistantText;
+            chatMarkdown.schedule(currentAssistantEl, currentAssistantText);
             scrollToBottom();
           } else if (content) {
             addContentBlock('assistant', content);
