@@ -30,7 +30,9 @@
   "dependencies": {
     "@abaplint/core": "^2.102.65",
     "@agentclientprotocol/sdk": "^1.9.0",
-    "@modelcontextprotocol/sdk": "^1.29.0",
+    "@modelcontextprotocol/client": "2.4.0",
+    "@modelcontextprotocol/node": "2.1.2",
+    "@modelcontextprotocol/server": "2.4.0",
     "@typesafe-ai/sdk": "^0.6.0",
     "@vscode/codicons": "^0.0.46-24",
     "@vscode/debugadapter": "^1.68.0",
