@@ -33,14 +33,16 @@ import {
   sameAdtUri,
   uniqueRecords
 } from "./activation/relatedInactive"
-import { sameSource, sourceMismatchSummary, stillInactiveSummary } from "./activation/sourceCheck"
+import { sameSource } from "../../services/inactiveSourceVerification"
 import {
-  listedMethods,
-  markMethods,
-  notRelistedSummary,
-  unlistedMethods,
-  unlistedMethodsSummary
-} from "./activation/unlistedMethods"
+  sourceDiffers,
+  unlistedChangedMethods,
+  relistMethods,
+  listedAmong,
+  sourceMismatchSummary,
+  stillInactiveSummary
+} from "./activation/editorVerification"
+import { notRelistedSummary, unlistedMethodsSummary } from "./activation/unlistedMethods"
 
 export interface ActivationEvent {
   connectionId: string
@@ -141,36 +143,78 @@ export class AdtObjectActivator {
     editorSource?: string
   ): Promise<ActivationOutcome> {
     try {
-      if (editorSource !== undefined && (await this.sourceDiffers(object, editorSource)))
-        return { ok: false, summary: sourceMismatchSummary(object.name) }
-      const clas = object.lockObject
-      const unlisted = await this.unlistedChangedMethods(object)
-      if (unlisted.length && object.techName !== "main")
-        return { ok: false, summary: unlistedMethodsSummary(clas.name, unlisted) }
-
-      const main = await this.mainProgram(object, uri)
-      const outcome = await this.activateOnce(object, uri, main, interactive)
-      if (!outcome.ok || !unlisted.length) return outcome
-
-      // with the class source active, SAP lists a method again once its source changes
-      if (!(await this.relistMethods(clas, uri, unlisted)))
-        return { ok: false, summary: notRelistedSummary(clas.name, unlisted) }
-      const relisted = await this.activateOnce(object, uri, main, false)
-      if (!relisted.ok) return relisted
-      const left = await this.listedAmong(clas, unlisted)
-      if (left.length) return { ok: false, summary: notRelistedSummary(clas.name, left) }
-      logActivation(`${clas.name}: listed and activated ${unlisted.join(", ")}`)
-      return relisted
+      const verify = workspace
+        .getConfiguration("abapfs")
+        .get<boolean>("activation.experimentalVerification", false)
+      // Keep the normal activation path independent of every experimental check and write.
+      if (!verify) {
+        const main = await this.mainProgram(object, uri)
+        return await this.activateOnce(object, uri, main, interactive, false)
+      }
+      return await this.activateVerified(object, uri, interactive, editorSource)
     } catch (error) {
       return { ok: false, summary: describeActivationError(error, "Activation") }
     }
+  }
+
+  /** Called only after explicit opt-in; normal activation never enters recovery. */
+  private async activateVerified(
+    object: AbapObject,
+    uri: Uri,
+    interactive: boolean,
+    editorSource?: string
+  ): Promise<ActivationOutcome> {
+    if (editorSource !== undefined && (await sourceDiffers(object, editorSource)))
+      return { ok: false, summary: sourceMismatchSummary(object.name) }
+    const clas = object.lockObject
+    const check = await unlistedChangedMethods(this.client, object)
+    const unlisted = check?.methods || []
+    if (unlisted.length && object.techName !== "main")
+      return { ok: false, summary: unlistedMethodsSummary(clas.name, unlisted) }
+
+    const main = await this.mainProgram(object, uri)
+    const outcome = await this.activateOnce(
+      object,
+      uri,
+      main,
+      interactive,
+      true,
+      !unlisted.length,
+      !unlisted.length
+    )
+    if (!outcome.ok || !check || !unlisted.length) return outcome
+
+    // with the class source active, SAP lists a method again once its source changes
+    if (!(await relistMethods(this.client, clas, uri, unlisted, check.source)))
+      return { ok: false, summary: notRelistedSummary(clas.name, unlisted) }
+    const relisted = await this.activateOnce(object, uri, main, false, true, false, false)
+    if (!relisted.ok) return relisted
+    const left = await listedAmong(this.client, clas, unlisted)
+    if (left.length) return { ok: false, summary: notRelistedSummary(clas.name, left) }
+    const active = await this.client.statelessClone.getObjectSource(`${clas.path}/source/main`, {
+      version: "active"
+    })
+    if (!sameSource(active, check.source))
+      return { ok: false, summary: sourceMismatchSummary(clas.name) }
+    this.emitter.fire({
+      connectionId: this.connectionId,
+      objects: [objectReference(clas)],
+      object,
+      uri,
+      mainProg: main?.["adtcore:uri"]
+    })
+    logActivation(`${clas.name}: listed and activated ${unlisted.join(", ")}`)
+    return relisted
   }
 
   private async activateOnce(
     object: AbapObject,
     uri: Uri,
     main: MainInclude | undefined,
-    interactive: boolean
+    interactive: boolean,
+    verify: boolean,
+    notify = true,
+    checkInactive = true
   ): Promise<ActivationOutcome> {
     // a silent first attempt keeps tools from blocking on a dialog, the user is asked only on failure
     let attempt = await this.attemptActivation(object, main, false)
@@ -180,19 +224,41 @@ export class AdtObjectActivator {
     if (attempt.cancelled) return { ok: false, cancelled: true, summary: CANCELLED }
     if (!attempt.result.success) return summarizeActivationFailure(attempt.result, object.name)
 
-    const stillInactive = await this.refreshActivated(attempt.activated, object.lockObject)
-    if (stillInactive.includes(object.lockObject)) {
-      logActivation(`${object.lockObject.name} is still inactive after a successful activation`)
-      return { ok: false, summary: stillInactiveSummary(object.lockObject.name) }
+    if (verify && checkInactive) {
+      const stillInactive = await this.inactiveAfterActivation(attempt.activated)
+      if (stillInactive.some(item => sameAdtUri(item["adtcore:uri"], object.lockObject.path))) {
+        logActivation(`${object.lockObject.name} is still inactive after a successful activation`)
+        return { ok: false, summary: stillInactiveSummary(object.lockObject.name) }
+      }
+      // Refresh the UI/cache too, but its structure request is best effort. The inactive list
+      // above is the authoritative activation check because newly activated classes can reject
+      // a follow-up OBJECT/OBJECTCLASS structure request.
+      await this.refreshActivated(attempt.activated, object.lockObject)
+    } else {
+      await this.refreshActivated(attempt.activated, object.lockObject)
     }
-    this.emitter.fire({
-      connectionId: this.connectionId,
-      objects: attempt.activated,
-      object,
-      uri,
-      mainProg: main?.["adtcore:uri"]
-    })
+    if (notify)
+      this.emitter.fire({
+        connectionId: this.connectionId,
+        objects: attempt.activated,
+        object,
+        uri,
+        mainProg: main?.["adtcore:uri"]
+      })
     return { ok: true }
+  }
+
+  private async inactiveAfterActivation(objects: InactiveObject[]) {
+    try {
+      const remaining = objectsOf(await inactiveObjectRecords(this.client))
+      return remaining.filter(item =>
+        objects.some(object => sameAdtUri(object["adtcore:uri"], item["adtcore:uri"]))
+      )
+    } catch (error) {
+      throw new Error(
+        `Could not verify the active state after activation: ${caughtToString(error)}`
+      )
+    }
   }
 
   /**
@@ -294,71 +360,6 @@ export class AdtObjectActivator {
         stillInactive
       )
     }
-  }
-
-  /** A failed comparison is logged and does not block the activation */
-  private async sourceDiffers(object: AbapObject, editorSource: string) {
-    if (!object.canBeWritten) return false
-    try {
-      await object.loadStructure(true)
-      if (sameSource(await object.read(), editorSource)) return false
-      logActivation(`The SAP source of ${object.name} differs from the editor, activation skipped`)
-      return true
-    } catch (error) {
-      logActivation(`Could not compare ${object.name} with SAP: ${caughtToString(error)}`)
-      return false
-    }
-  }
-
-  /**
-   * SAP can save a changed method without listing it as inactive, activating the class then
-   * skips it and the old code keeps running (#641, #670). A failed comparison does not block
-   * @returns changed methods of the class missing from the inactive list
-   */
-  private async unlistedChangedMethods(object: AbapObject) {
-    const clas = object.lockObject
-    if (clas.type !== "CLAS/OC") return []
-    const sourcePath = `${clas.path}/source/main`
-    try {
-      const reader = this.client.statelessClone
-      const [active, inactive, records] = await Promise.all([
-        reader.getObjectSource(sourcePath, { version: "active" }),
-        reader.getObjectSource(sourcePath, { version: "inactive" }),
-        inactiveObjectRecords(this.client)
-      ])
-      const unlisted = unlistedMethods(active, inactive, objectsOf(records), clas.path)
-      if (unlisted.length)
-        logActivation(`${clas.name}: SAP did not list changed methods ${unlisted.join(", ")}`)
-      return unlisted
-    } catch (error) {
-      logActivation(`Could not compare the methods of ${clas.name}: ${caughtToString(error)}`)
-      return []
-    }
-  }
-
-  /**
-   * SAP only lists a method include it rewrites, so the methods get a temporary comment line,
-   * then the source is saved back unchanged
-   * @returns whether all the methods are listed as inactive now
-   */
-  private async relistMethods(clas: AbapObject, uri: Uri, methods: string[]) {
-    const source = await this.client.statelessClone.getObjectSource(`${clas.path}/source/main`, {
-      version: "inactive"
-    })
-    try {
-      await workspace.fs.writeFile(uri, Buffer.from(markMethods(source, methods)))
-    } finally {
-      await workspace.fs.writeFile(uri, Buffer.from(source))
-    }
-    const listed = await this.listedAmong(clas, methods)
-    const missing = methods.filter(method => !listed.includes(method))
-    if (missing.length) logActivation(`${clas.name}: still not listed: ${missing.join(", ")}`)
-    return !missing.length
-  }
-
-  private async listedAmong(clas: AbapObject, methods: string[]) {
-    const listed = listedMethods(objectsOf(await inactiveObjectRecords(this.client)), clas.path)
-    return methods.filter(method => listed.includes(method))
   }
 
   private async attemptActivation(
@@ -583,7 +584,11 @@ export class AdtObjectActivator {
    * Drops cached inactive structures, so the activate button and decorations update
    * @returns the reloaded objects SAP still reports as inactive
    */
-  private async refreshActivated(objects: InactiveObject[], editorObject?: AbapObject) {
+  private async refreshActivated(
+    objects: InactiveObject[],
+    editorObject?: AbapObject,
+    strict = false
+  ) {
     const targets = new Set<AbapObject>(editorObject ? [editorObject] : [])
     try {
       const root = getRoot(this.connectionId)
@@ -606,12 +611,12 @@ export class AdtObjectActivator {
       logActivation(`Could not refresh activated objects: ${caughtToString(error)}`)
     }
     const reloaded = [...targets]
-    const inactive = await Promise.all(reloaded.map(target => this.reloadStructure(target)))
+    const inactive = await Promise.all(reloaded.map(target => this.reloadStructure(target, strict)))
     return reloaded.filter((_, index) => inactive[index])
   }
 
   /** @returns true when a successful reload still finds the object inactive */
-  private async reloadStructure(object: AbapObject) {
+  private async reloadStructure(object: AbapObject, strict = false) {
     try {
       await object.loadStructure(true)
       // loadStructure shares a request started before the activation, that one is stale
@@ -619,6 +624,10 @@ export class AdtObjectActivator {
       return isInactiveStructure(object)
     } catch (error) {
       logActivation(`Could not reload ${object.name} after activation: ${caughtToString(error)}`)
+      if (strict)
+        throw new Error(
+          `SAP accepted activation, but the active state of ${object.name} could not be verified. Review its state before retrying.`
+        )
       return false
     }
   }

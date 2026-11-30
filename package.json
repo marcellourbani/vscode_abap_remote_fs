@@ -6989,6 +6989,15 @@
           "default": false,
           "description": "Log all ACP protocol traffic to the 'ABAP FS Agents Traffic' output channel."
         },
+        "abapfs.activation.experimentalVerification": {
+          "type": "boolean",
+          "default": false,
+          "scope": "application",
+          "tags": [
+            "experimental"
+          ],
+          "markdownDescription": "**Experimental and brittle — disabled by default.** Check saved editor source before activation, verify the resulting active state, and try to recover class methods SAP omitted from its inactive list. Recovery temporarily writes a comment to affected methods, restores their source, and activates again; it can prompt for transports or leave partial changes if interrupted. Applies to single-object activation, not Load unactivated objects or explicit batch activation."
+        },
         "abapfs.unitTests.noAutoActivate": {
           "type": "boolean",
           "default": false,

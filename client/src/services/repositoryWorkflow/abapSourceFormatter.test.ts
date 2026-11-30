@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest"
-import { formatRepositoryAbap, normalizeRepositoryAbapWhitespace } from "./abapSourceFormatter"
+import { formatRepositoryAbap } from "./abapSourceFormatter"
+import { normalizeAbapWhitespace } from "../../lib/abapWhitespace"
 import { parseAbapFile } from "../../lib/functions"
 
 const lexicalCorpus = [
@@ -228,7 +229,7 @@ describe("formatRepositoryAbap", () => {
   it("collapses horizontal whitespace only between ABAPLint tokens", () => {
     const source = 'REPORT ztest.\n    WRITE    `A  B`.    " keep  comment\n'
 
-    expect(normalizeRepositoryAbapWhitespace("ztest.prog.abap", source)).toBe(
+    expect(normalizeAbapWhitespace("ztest.prog.abap", source)).toBe(
       'REPORT ztest.\n WRITE `A  B`. " keep  comment\n'
     )
   })
@@ -236,7 +237,7 @@ describe("formatRepositoryAbap", () => {
   it("preserves string templates and line boundaries", () => {
     const source = "REPORT ztest.\r\n    WRITE    |A  B { 1 +  2 }|.\r\n"
 
-    expect(normalizeRepositoryAbapWhitespace("ztest.prog.abap", source)).toBe(
+    expect(normalizeAbapWhitespace("ztest.prog.abap", source)).toBe(
       "REPORT ztest.\r\n WRITE |A  B { 1 + 2 }|.\r\n"
     )
   })
@@ -244,7 +245,7 @@ describe("formatRepositoryAbap", () => {
   it("preserves pragmas while normalizing their surrounding whitespace", () => {
     const source = "REPORT ztest.\nDATA    value    TYPE i    ##NEEDED.\n"
 
-    expect(normalizeRepositoryAbapWhitespace("ztest.prog.abap", source)).toBe(
+    expect(normalizeAbapWhitespace("ztest.prog.abap", source)).toBe(
       "REPORT ztest.\nDATA value TYPE i ##NEEDED.\n"
     )
   })
@@ -252,7 +253,7 @@ describe("formatRepositoryAbap", () => {
   it("preserves character, string, and template literal contents exactly", () => {
     const source =
       "REPORT ztest.\n WRITE 'A  B''s'.\n WRITE `C\t  D`.\n WRITE |E  F { 1 +  2 } G  H|.\n"
-    const normalized = normalizeRepositoryAbapWhitespace("ztest.prog.abap", source)
+    const normalized = normalizeAbapWhitespace("ztest.prog.abap", source)
 
     expect(normalized).toContain("'A  B''s'")
     expect(normalized).toContain("`C\t  D`")
@@ -262,14 +263,14 @@ describe("formatRepositoryAbap", () => {
   it("preserves all comment forms exactly", () => {
     const source = '* full-line  comment\n"! documentation  comment\n WRITE value.  "#EC  NEEDED\n'
 
-    expect(normalizeRepositoryAbapWhitespace("ztest.prog.abap", source)).toBe(
+    expect(normalizeAbapWhitespace("ztest.prog.abap", source)).toBe(
       '* full-line  comment\n"! documentation  comment\n WRITE value. "#EC  NEEDED\n'
     )
   })
 
   it("does not move a full-line asterisk comment away from column one", () => {
     const source = "* exact  comment\n    WRITE    value.\n"
-    const normalized = normalizeRepositoryAbapWhitespace("ztest.prog.abap", source)
+    const normalized = normalizeAbapWhitespace("ztest.prog.abap", source)
 
     expect(normalized.startsWith("* exact  comment\n")).toBe(true)
     expect(normalized).toBe("* exact  comment\n WRITE value.\n")
@@ -281,7 +282,7 @@ describe("formatRepositoryAbap", () => {
       "REPORT ztest.\r\n    WRITE    value.\r\n",
       "REPORT ztest.\r    WRITE    value.\r"
     ]) {
-      const normalized = normalizeRepositoryAbapWhitespace("ztest.prog.abap", source)
+      const normalized = normalizeAbapWhitespace("ztest.prog.abap", source)
       expect(lineEndings(normalized)).toEqual(lineEndings(source))
     }
   })
@@ -289,14 +290,14 @@ describe("formatRepositoryAbap", () => {
   it("normalizes around standalone CR without relying on token columns", () => {
     const source = "REPORT    ztest.\r    WRITE    value.\r"
 
-    expect(normalizeRepositoryAbapWhitespace("ztest.prog.abap", source)).toBe(
+    expect(normalizeAbapWhitespace("ztest.prog.abap", source)).toBe(
       "REPORT ztest.\r WRITE value.\r"
     )
   })
 
   it("preserves mixed line-ending order exactly", () => {
     const source = "REPORT ztest.\r\n    DATA    value TYPE i.\n    WRITE    value.\r"
-    const normalized = normalizeRepositoryAbapWhitespace("ztest.prog.abap", source)
+    const normalized = normalizeAbapWhitespace("ztest.prog.abap", source)
 
     expect(normalized).toBe("REPORT ztest.\r\n DATA value TYPE i.\n WRITE value.\r")
     expect(lineEndings(normalized)).toEqual(["\r\n", "\n", "\r"])
@@ -305,7 +306,7 @@ describe("formatRepositoryAbap", () => {
   it("preserves blank-line count while normalizing horizontal whitespace", () => {
     const source = "REPORT ztest.\n   \n\t\t\n    WRITE    value.\n"
 
-    expect(normalizeRepositoryAbapWhitespace("ztest.prog.abap", source)).toBe(
+    expect(normalizeAbapWhitespace("ztest.prog.abap", source)).toBe(
       "REPORT ztest.\n \n \n WRITE value.\n"
     )
   })
@@ -314,7 +315,7 @@ describe("formatRepositoryAbap", () => {
     const source =
       "REPORT ztest.\n result=object->method( )->component.\n value = table[ 1 ]-field.\n"
 
-    expect(normalizeRepositoryAbapWhitespace("ztest.prog.abap", source)).toBe(
+    expect(normalizeAbapWhitespace("ztest.prog.abap", source)).toBe(
       "REPORT ztest.\n result=object->method( )->component.\n value = table[ 1 ]-field.\n"
     )
   })
@@ -322,7 +323,7 @@ describe("formatRepositoryAbap", () => {
   it("processes repeated identical tokens strictly in source order", () => {
     const source = "REPORT ztest.\n    value    =    value    +    value.\n"
 
-    expect(normalizeRepositoryAbapWhitespace("ztest.prog.abap", source)).toBe(
+    expect(normalizeAbapWhitespace("ztest.prog.abap", source)).toBe(
       "REPORT ztest.\n value = value + value.\n"
     )
   })
@@ -331,7 +332,7 @@ describe("formatRepositoryAbap", () => {
     const source =
       'REPORT ztest.\n    WRITE    `WRITE value.    DATA other TYPE i.`.    " WRITE    value.\n    WRITE    value.\n'
 
-    expect(normalizeRepositoryAbapWhitespace("ztest.prog.abap", source)).toBe(
+    expect(normalizeAbapWhitespace("ztest.prog.abap", source)).toBe(
       'REPORT ztest.\n WRITE `WRITE value.    DATA other TYPE i.`. " WRITE    value.\n WRITE value.\n'
     )
   })
@@ -339,20 +340,20 @@ describe("formatRepositoryAbap", () => {
   it("normalizes leading and trailing horizontal whitespace without removing it", () => {
     const source = " \t REPORT    ztest. \t "
 
-    expect(normalizeRepositoryAbapWhitespace("ztest.prog.abap", source)).toBe(" REPORT ztest. ")
+    expect(normalizeAbapWhitespace("ztest.prog.abap", source)).toBe(" REPORT ztest. ")
   })
 
   it("handles a final comment and trailing whitespace without a newline", () => {
     const source = 'REPORT ztest.\n    WRITE    value.    " final  comment\t  '
 
-    expect(normalizeRepositoryAbapWhitespace("ztest.prog.abap", source)).toBe(
+    expect(normalizeAbapWhitespace("ztest.prog.abap", source)).toBe(
       'REPORT ztest.\n WRITE value. " final  comment '
     )
   })
 
   it("keeps an indented multiplication operator away from comment column one", () => {
     const source = "REPORT ztest.\n    result = 2\n        *    3.\n"
-    const normalized = normalizeRepositoryAbapWhitespace("ztest.prog.abap", source)
+    const normalized = normalizeAbapWhitespace("ztest.prog.abap", source)
 
     expect(normalized).toBe("REPORT ztest.\n result = 2\n * 3.\n")
     expect(normalized.split("\n")[2].startsWith(" *")).toBe(true)
@@ -361,7 +362,7 @@ describe("formatRepositoryAbap", () => {
   it("preserves comment-only files including delimiter-like text", () => {
     const source = "* '  |  `  DATA    value\n\" second  comment without newline"
 
-    expect(normalizeRepositoryAbapWhitespace("ztest.prog.abap", source)).toBe(source)
+    expect(normalizeAbapWhitespace("ztest.prog.abap", source)).toBe(source)
   })
 
   it("normalizes declaration alignment matching repository diff noise", () => {
@@ -380,8 +381,8 @@ METHODS execute
  document_internal_id TYPE int4.
 `
 
-    expect(normalizeRepositoryAbapWhitespace("ztest.prog.abap", aligned)).toBe(
-      normalizeRepositoryAbapWhitespace("ztest.prog.abap", compact)
+    expect(normalizeAbapWhitespace("ztest.prog.abap", aligned)).toBe(
+      normalizeAbapWhitespace("ztest.prog.abap", compact)
     )
   })
 
@@ -389,15 +390,15 @@ METHODS execute
     const aligned = 'REPORT ztest.\n    SELECT * FROM mara.                    "#EC  CI_NOWHERE\n'
     const compact = 'REPORT ztest.\n SELECT * FROM mara. "#EC  CI_NOWHERE\n'
 
-    expect(normalizeRepositoryAbapWhitespace("ztest.prog.abap", aligned)).toBe(compact)
+    expect(normalizeAbapWhitespace("ztest.prog.abap", aligned)).toBe(compact)
   })
 
   it("is idempotent", () => {
     const source =
       'REPORT ztest.\n    DATA\tvalue    TYPE string VALUE `A  B`.\n    WRITE    value.  " keep  this\n'
-    const once = normalizeRepositoryAbapWhitespace("ztest.prog.abap", source)
+    const once = normalizeAbapWhitespace("ztest.prog.abap", source)
 
-    expect(normalizeRepositoryAbapWhitespace("ztest.prog.abap", once)).toBe(once)
+    expect(normalizeAbapWhitespace("ztest.prog.abap", once)).toBe(once)
   })
 
   it("makes horizontal-whitespace-only formatting differences equal", () => {
@@ -428,26 +429,26 @@ METHODS execute
   })
 
   it("fails closed when ABAPLint leaves a non-whitespace character uncovered", () => {
-    expect(() =>
-      normalizeRepositoryAbapWhitespace("ztest.prog.abap", "\uFEFFREPORT ztest.\n")
-    ).toThrow("ABAPLint token coverage")
+    expect(() => normalizeAbapWhitespace("ztest.prog.abap", "\uFEFFREPORT ztest.\n")).toThrow(
+      "ABAPLint token coverage"
+    )
   })
 
   it.each([
     ["between statements", "REPORT ztest.\n\uFEFFWRITE value.\n"],
     ["at end of source", "REPORT ztest.\n\uFEFF"]
   ])("fails closed for an uncovered character %s", (_name, source) => {
-    expect(() => normalizeRepositoryAbapWhitespace("ztest.prog.abap", source)).toThrow(
+    expect(() => normalizeAbapWhitespace("ztest.prog.abap", source)).toThrow(
       "ABAPLint token coverage"
     )
   })
 
   it("handles empty source without inventing content", () => {
-    expect(normalizeRepositoryAbapWhitespace("ztest.prog.abap", "")).toBe("")
+    expect(normalizeAbapWhitespace("ztest.prog.abap", "")).toBe("")
   })
 
   it.each(lexicalCorpus)("preserves the complete token stream for $name", ({ source }) => {
-    const normalized = normalizeRepositoryAbapWhitespace("ztest.prog.abap", source)
+    const normalized = normalizeAbapWhitespace("ztest.prog.abap", source)
 
     expect(tokenText(normalized)).toEqual(tokenText(source))
     expect(lineEndings(normalized)).toEqual(lineEndings(source))
