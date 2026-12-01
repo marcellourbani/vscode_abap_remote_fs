@@ -61,7 +61,7 @@ vi.mock("../abapSearchService", () => ({
 
 vi.mock("../../adt/conections", () => ({
   getOrCreateRoot: vi.fn(async () => ({ findByAdtUri, getNodeAsync })),
-  getClient: vi.fn(() => ({ statelessClone: { objectStructureElements } }))
+  getOrCreateClient: vi.fn(async () => ({ statelessClone: { objectStructureElements } }))
 }))
 
 vi.mock("abapfs", () => ({
@@ -80,7 +80,7 @@ import { formatRepositoryAbap, REPOSITORY_ABAP_FORMAT_VERSION } from "./abapSour
 import { type ClassMethodElement } from "./classMethodOrder"
 import { alphabetizeClassMethods } from "./classMethodOrder"
 import type { FormatWorkerRequest } from "./formatWorker"
-import { getClient } from "../../adt/conections"
+import { getOrCreateClient } from "../../adt/conections"
 
 vi.mock("vscode", () => ({
   Uri: {
@@ -515,15 +515,15 @@ describe("WorkflowSnapshotService", { timeout: 20_000 }, () => {
           }
         }
       )
-      vi.mocked(getClient).mockImplementation(
-        (connectionId: string) =>
+      vi.mocked(getOrCreateClient).mockImplementation(
+        async (connectionId: string) =>
           ({
             statelessClone: {
               objectStructure,
               objectStructureElements: (...args: unknown[]) =>
                 objectStructureElements(connectionId, ...args)
             }
-          }) as unknown as ReturnType<typeof getClient>
+          }) as unknown as Awaited<ReturnType<typeof getOrCreateClient>>
       )
       objectStructureElements.mockImplementation(async (connectionId: string) =>
         metadata(contents[connectionId])
@@ -596,8 +596,8 @@ describe("WorkflowSnapshotService", { timeout: 20_000 }, () => {
       expect(comparison.formattedLinesChanged).toBe(0)
       expect(comparison.formattedLinesAdded).toBe(0)
       expect(comparison.formattedLinesRemoved).toBe(0)
-      expect(getClient).toHaveBeenCalledWith("source100")
-      expect(getClient).toHaveBeenCalledWith("target100")
+      expect(getOrCreateClient).toHaveBeenCalledWith("source100")
+      expect(getOrCreateClient).toHaveBeenCalledWith("target100")
       expect(objectStructureElements).toHaveBeenCalledTimes(2)
     })
 

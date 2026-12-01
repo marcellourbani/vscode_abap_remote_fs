@@ -6,7 +6,7 @@
 import * as vscode from "vscode"
 import { registerToolWithRegistry } from "./toolRegistry"
 import { logTelemetry } from "../telemetry"
-import { getClient, getOrCreateRoot } from "../../adt/conections"
+import { getOrCreateClient, getOrCreateRoot } from "../../adt/conections"
 import { assertToolInvocationAuthorized } from "./toolGuard"
 
 // ============================================================================
@@ -62,7 +62,7 @@ export class GetAbapObjectWorkspaceUriTool implements vscode.LanguageModelTool<I
     }
 
     try {
-      const client = getClient(connectionId)
+      const client = await getOrCreateClient(connectionId)
 
       const results = await client.searchObject(objectName, objectType)
 

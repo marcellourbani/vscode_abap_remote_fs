@@ -26,7 +26,7 @@ vi.mock("vscode", () => ({
   }
 }))
 
-vi.mock("../adt/conections", () => ({ getClient: vi.fn() }))
+vi.mock("../adt/conections", () => ({ getOrCreateClient: vi.fn() }))
 vi.mock("../services/funMessenger", () => ({
   funWindow: {
     registerCustomEditorProvider: vi.fn(),

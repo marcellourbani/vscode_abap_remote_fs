@@ -85,7 +85,7 @@ vi.mock("../commands", () => ({
 }))
 
 vi.mock("../adt/conections", () => ({
-  getClient: vi.fn(),
+  getOrCreateClient: vi.fn(),
   uriRoot: vi.fn(),
   abapUri: vi.fn(function (uri: any) {
     return uri?.scheme === "adt"

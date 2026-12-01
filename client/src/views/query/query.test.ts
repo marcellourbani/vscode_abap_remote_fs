@@ -22,7 +22,7 @@ vi.mock("../../services/funMessenger", () => ({
 vi.mock("../../adt/conections", () => ({
   ADTSCHEME: "adt",
   abapUri: vi.fn(),
-  getClient: vi.fn()
+  getOrCreateClient: vi.fn()
 }))
 
 vi.mock("../../adt/operations/AdtObjectFinder", () => ({
@@ -48,14 +48,14 @@ vi.mock("../../commands/commands", () => ({
 }))
 
 import { showQuery } from "./query"
-import { abapUri, getClient } from "../../adt/conections"
+import { abapUri, getOrCreateClient } from "../../adt/conections"
 import { findAbapObject } from "../../adt/operations/AdtObjectFinder"
 import { QueryPanel } from "./queryPanel"
 import { currentUri } from "../../commands/commands"
 import type { Mock } from "vitest"
 
 const mockedAbapUri = abapUri as Mock
-const mockedGetClient = getClient as Mock
+const mockedGetClient = getOrCreateClient as Mock
 const mockedFindAbapObject = findAbapObject as Mock
 const mockedCurrentUri = currentUri as Mock
 
@@ -83,7 +83,7 @@ describe("showQuery", () => {
     mockedCurrentUri.mockReturnValue(mockUri)
     mockedAbapUri.mockReturnValue(true)
     const mockClient = {} as any
-    mockedGetClient.mockReturnValue(mockClient)
+    mockedGetClient.mockResolvedValue(mockClient)
 
     await showQuery("MARA")
     expect(QueryPanel.createOrShow).toHaveBeenCalledWith(expect.anything(), mockClient, "MARA")
@@ -95,7 +95,7 @@ describe("showQuery", () => {
     mockedCurrentUri.mockReturnValue(mockUri)
     mockedAbapUri.mockReturnValue(true)
     const mockClient = {} as any
-    mockedGetClient.mockReturnValue(mockClient)
+    mockedGetClient.mockResolvedValue(mockClient)
     mockedFindAbapObject.mockResolvedValue({ type: "TABL", name: "MARA" })
 
     await showQuery() // no table provided
@@ -108,7 +108,7 @@ describe("showQuery", () => {
     mockedCurrentUri.mockReturnValue(mockUri)
     mockedAbapUri.mockReturnValue(true)
     const mockClient = {} as any
-    mockedGetClient.mockReturnValue(mockClient)
+    mockedGetClient.mockResolvedValue(mockClient)
     mockedFindAbapObject.mockResolvedValue({ type: "PROG/P", name: "ZTEST" })
 
     await showQuery()

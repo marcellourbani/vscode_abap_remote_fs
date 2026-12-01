@@ -31,10 +31,9 @@ import { command, AbapFsCommands } from "./commands"
 import { RemoteManager, formatKey } from "./config"
 import { futureToken } from "./oauth"
 import {
-  getRoot,
+  getOrCreateRoot,
   ADTSCHEME,
-  uriRoot,
-  getClient,
+  getOrCreateClient,
   announceBrowserSsoLogin,
   onBrowserSsoLogin,
   refreshBrowserSsoCookies
@@ -69,7 +68,7 @@ export async function vsCodeUri(
   if (cacheErrors && uriErrors.get(key)) throw uriError(uri)
 
   const tryUris = [normalizedUri, uri]
-  const root = getRoot(confKey)
+  const root = await getOrCreateRoot(confKey)
   let lastError: unknown
 
   for (const u of tryUris) {
@@ -107,7 +106,7 @@ async function readObjectSource(uri: string) {
   if (source.source) return source
 
   const url = Uri.parse(uri)
-  const root = uriRoot(url)
+  const root = await getOrCreateRoot(url.authority)
   const file = (await root.getNodeAsync(url.path)) || {}
   if (!isAbapFile(file)) throw new Error(`File not found:${uri}`)
   const code = await file.read()
@@ -128,7 +127,7 @@ function objectDetail(obj: AbapObject, mainProgram?: string) {
 
 async function objectDetailFromUrl(url: string) {
   const uri = Uri.parse(url)
-  const root = uriRoot(uri)
+  const root = await getOrCreateRoot(uri.authority)
   const obj = await root.getNodeAsync(uri.path)
   if (!isAbapFile(obj)) throw new Error("not found") // TODO error
 
@@ -362,7 +361,7 @@ export class LanguageCommands {
 
   public static async applyQuickFix(proposal: FixProposal, uri: string) {
     const u = Uri.parse(uri)
-    const cl = getClient(u.authority)
+    const cl = await getOrCreateClient(u.authority)
 
     const source = await readEditorObjectSource(uri)
 

@@ -22,8 +22,8 @@ vi.mock("../services/funMessenger", () => ({
 }))
 
 vi.mock("../adt/conections", () => ({
-  getClient: vi.fn(),
-  getRoot: vi.fn()
+  getOrCreateClient: vi.fn(),
+  getOrCreateRoot: vi.fn()
 }))
 
 vi.mock("../adt/textElements", () => ({
@@ -58,7 +58,7 @@ vi.mock("../config", () => ({
 
 import { manageTextElementsCommand, openTextElementsInSapGui } from "./textElementsCommands"
 import { funWindow as window } from "../services/funMessenger"
-import { getClient, getRoot } from "../adt/conections"
+import { getOrCreateClient, getOrCreateRoot } from "../adt/conections"
 import {
   getTextElementsSafe,
   parseObjectName,
@@ -71,8 +71,8 @@ import * as vscode from "vscode"
 import type { Mocked, MockedFunction, Mock } from "vitest"
 
 const mockWindow = window as Mocked<typeof window>
-const mockGetClient = getClient as MockedFunction<typeof getClient>
-const mockGetRoot = getRoot as MockedFunction<typeof getRoot>
+const mockGetClient = getOrCreateClient as MockedFunction<typeof getOrCreateClient>
+const mockGetRoot = getOrCreateRoot as MockedFunction<typeof getOrCreateRoot>
 const mockGetTextElementsSafe = getTextElementsSafe as MockedFunction<typeof getTextElementsSafe>
 const mockIsAbapFile = isAbapFile as MockedFunction<typeof isAbapFile>
 const mockParseObjectName = parseObjectName as MockedFunction<typeof parseObjectName>
@@ -135,8 +135,8 @@ describe("manageTextElementsCommand", () => {
     const mockRoot = {
       getNodeAsync: vi.fn().mockResolvedValue(mockFile)
     }
-    mockGetRoot.mockReturnValue(mockRoot as any)
-    mockGetClient.mockReturnValue({ someFn: vi.fn() } as any)
+    mockGetRoot.mockResolvedValue(mockRoot as any)
+    mockGetClient.mockResolvedValue({ someFn: vi.fn() } as any)
     mockGetTextElementsSafe.mockResolvedValue({ textElements: [], programName: "ZTEST" } as any)
     ;(mockWindow.createWebviewPanel as Mock).mockReturnValue({
       webview: { html: "", onDidReceiveMessage: vi.fn() },
@@ -160,8 +160,8 @@ describe("manageTextElementsCommand", () => {
     const mockRoot = {
       getNodeAsync: vi.fn().mockResolvedValue(mockIncludeFile)
     }
-    mockGetRoot.mockReturnValue(mockRoot as any)
-    mockGetClient.mockReturnValue({} as any)
+    mockGetRoot.mockResolvedValue(mockRoot as any)
+    mockGetClient.mockResolvedValue({} as any)
     mockGetTextElementsSafe.mockResolvedValue({ textElements: [], programName: "ZMAINPROG" } as any)
     ;(mockWindow.createWebviewPanel as Mock).mockReturnValue({
       webview: { html: "", onDidReceiveMessage: vi.fn() },
@@ -194,7 +194,7 @@ describe("manageTextElementsCommand", () => {
     const mockRoot = {
       getNodeAsync: vi.fn().mockResolvedValue({})
     }
-    mockGetRoot.mockReturnValue(mockRoot as any)
+    mockGetRoot.mockResolvedValue(mockRoot as any)
 
     await manageTextElementsCommand(uri)
 
@@ -209,8 +209,8 @@ describe("manageTextElementsCommand", () => {
     const mockFile = { object: { type: "PROG/P" } }
     mockIsAbapFile.mockReturnValue(true)
     const mockRoot = { getNodeAsync: vi.fn().mockResolvedValue(mockFile) }
-    mockGetRoot.mockReturnValue(mockRoot as any)
-    mockGetClient.mockReturnValue({} as any)
+    mockGetRoot.mockResolvedValue(mockRoot as any)
+    mockGetClient.mockResolvedValue({} as any)
     mockGetTextElementsSafe.mockResolvedValue({ textElements: [], programName: "ZTEST" } as any)
     ;(mockWindow.createWebviewPanel as Mock).mockReturnValue({
       webview: { html: "", onDidReceiveMessage: vi.fn() },
@@ -230,11 +230,11 @@ describe("text elements webview save", () => {
     const editorUri = makeAdtUri()
     ;(mockWindow as any).activeTextEditor = { document: { uri: editorUri } }
     mockIsAbapFile.mockReturnValue(true)
-    mockGetRoot.mockReturnValue({
+    mockGetRoot.mockResolvedValue({
       getNodeAsync: vi.fn().mockResolvedValue({ object: { type: "PROG/P", name: "ZTEST" } })
     } as any)
     const client: any = { stateful: undefined }
-    mockGetClient.mockReturnValue(client)
+    mockGetClient.mockResolvedValue(client)
     mockGetTextElementsSafe.mockResolvedValue({ textElements: loaded, programName: "ZTEST" } as any)
 
     let handler: (message: any) => Promise<void> = async () => undefined
@@ -319,12 +319,20 @@ describe("text elements webview save", () => {
     )
   })
 
-  test("uses a stateful client for the save", async () => {
+  test("passes the original client to the shared stateful write helper", async () => {
     const { send, client } = await openWebview()
 
     await send({ command: "save", textElements: [{ id: "001", text: "A" }] })
 
-    expect(client.stateful).toBe("stateful")
+    expect(client.stateful).toBeUndefined()
+    expect(updateTextElementsWithTransport).toHaveBeenCalledWith(
+      client,
+      programName,
+      expect.any(Array),
+      undefined,
+      "symbols"
+    )
+    expect(mockGetClient).toHaveBeenLastCalledWith("dev100", false)
   })
 
   test("posts saveError when the write fails", async () => {
@@ -345,10 +353,10 @@ describe("text elements webview script validation", () => {
   async function loadScript(loaded: any[]) {
     ;(mockWindow as any).activeTextEditor = { document: { uri: makeAdtUri() } }
     mockIsAbapFile.mockReturnValue(true)
-    mockGetRoot.mockReturnValue({
+    mockGetRoot.mockResolvedValue({
       getNodeAsync: vi.fn().mockResolvedValue({ object: { type: "PROG/P" } })
     } as any)
-    mockGetClient.mockReturnValue({} as any)
+    mockGetClient.mockResolvedValue({} as any)
     mockGetTextElementsSafe.mockImplementation(async (_c, _n, _t, category) => ({
       programName: "ZTEST",
       textElements: category === "symbols" ? loaded : []
@@ -500,7 +508,7 @@ describe("openTextElementsInSapGui", () => {
   })
 
   test("creates SapGuiPanel for program", async () => {
-    mockGetClient.mockReturnValue({} as any)
+    mockGetClient.mockResolvedValue({} as any)
     const mockPanel = {
       buildWebGuiUrl: vi.fn().mockResolvedValue("http://dev/webgui?DYNP_OKCODE%3dSTRT"),
       loadDirectWebGuiUrl: vi.fn()
@@ -519,7 +527,7 @@ describe("openTextElementsInSapGui", () => {
       cleanName: "ZCL_TEST",
       name: "ZCL_TEST.clas.abap"
     })
-    mockGetClient.mockReturnValue({} as any)
+    mockGetClient.mockResolvedValue({} as any)
     const mockManager = {
       byId: vi.fn().mockReturnValue({
         url: "https://dev100:8000/sap/bc/adt",
@@ -545,7 +553,7 @@ describe("openTextElementsInSapGui", () => {
       cleanName: "ZFG_TEST",
       name: "ZFG_TEST.fugr.abap"
     })
-    mockGetClient.mockReturnValue({} as any)
+    mockGetClient.mockResolvedValue({} as any)
     const mockPanel = {
       buildWebGuiUrl: vi.fn().mockResolvedValue("http://dev/webgui?DYNP_OKCODE%3dWB_EXEC"),
       loadDirectWebGuiUrl: vi.fn()
@@ -561,7 +569,7 @@ describe("openTextElementsInSapGui", () => {
   })
 
   test("throws error when panel buildWebGuiUrl fails", async () => {
-    mockGetClient.mockReturnValue({} as any)
+    mockGetClient.mockResolvedValue({} as any)
     const mockPanel = {
       buildWebGuiUrl: vi.fn().mockRejectedValue(new Error("Connection failed")),
       loadDirectWebGuiUrl: vi.fn()

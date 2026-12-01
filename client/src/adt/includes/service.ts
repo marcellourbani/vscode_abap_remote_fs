@@ -1,8 +1,9 @@
-import { Root, isAbapFile, isAbapStat } from "abapfs"
+import { isAbapFile, isAbapStat } from "abapfs"
 import { cache, log } from "../../lib"
-import { getRoot } from "../conections"
+import { getOrCreateRoot, getRoot } from "../conections"
 import { type MainInclude } from "abap-adt-api"
 import { PACKAGE, type AbapObject } from "abapobject"
+import { formatKey } from "../../config"
 
 export interface IncludeData {
   current: MainInclude | undefined
@@ -14,13 +15,17 @@ const only = (c: MainInclude[]) => (c.length === 1 && c[0]) || undefined
 
 export class IncludeService {
   public static get(connId: string) {
-    return this.services.get(connId)
+    return this.services.get(formatKey(connId))
   }
 
-  private static services = cache((connId: string) => new IncludeService(getRoot(connId)))
+  private static services = cache((connId: string) => new IncludeService(connId))
 
   private includes = new Map<string, IncludeData>()
-  private constructor(private root: Root) {}
+  private constructor(private connId: string) {}
+
+  private get root() {
+    return getRoot(this.connId)
+  }
 
   current(vsPath: string) {
     const data = this.includes.get(vsPath)
@@ -69,7 +74,8 @@ export class IncludeService {
     const data = this.includes.get(vsPath)
     if (data && !refresh) return data.candidates
 
-    const file = await this.root.getNodeAsync(vsPath)
+    const root = await getOrCreateRoot(this.connId)
+    const file = await root.getNodeAsync(vsPath)
     if (isAbapFile(file))
       if (this.needMain(file.object)) {
         const candidates: MainInclude[] = await file.object.mainPrograms()

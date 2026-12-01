@@ -7,7 +7,7 @@ import * as vscode from "vscode"
 import { registerToolWithRegistry } from "./toolRegistry"
 import { funWindow as window } from "../funMessenger"
 import { getSearchService } from "../abapSearchService"
-import { abapUri, getClient } from "../../adt/conections"
+import { abapUri, getOrCreateClient } from "../../adt/conections"
 import { logTelemetry } from "../telemetry"
 import { getOptimalObjectURI, resolveCorrectURI } from "./shared"
 import { assertToolInvocationAuthorized } from "./toolGuard"
@@ -77,7 +77,7 @@ export class GetObjectByURITool implements vscode.LanguageModelTool<IGetObjectBy
         actualConnectionId = activeEditor.document.uri.authority
       }
 
-      const client = getClient(actualConnectionId)
+      const client = await getOrCreateClient(actualConnectionId)
 
       let sourceContent = ""
       let uriUsed = ""

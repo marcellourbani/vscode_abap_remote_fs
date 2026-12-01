@@ -49,7 +49,7 @@ vi.mock("../../extension", () => ({
 vi.mock("abap-adt-api", () => ({}))
 
 vi.mock("../../adt/conections", () => ({
-  getClient: vi.fn().mockReturnValue({
+  getOrCreateClient: vi.fn().mockReturnValue({
     gitExternalRepoInfo: vi.fn().mockResolvedValue({ access_mode: "PUBLIC" })
   })
 }))
@@ -163,8 +163,8 @@ describe("dataCredentials", () => {
 
   it("returns public credentials (no password needed) for public repos", async () => {
     const { dataCredentials } = await import("./credentials")
-    const { getClient } = __$mock_adt_conections
-    ;(getClient as Mock).mockReturnValue({
+    const { getOrCreateClient } = __$mock_adt_conections
+    ;(getOrCreateClient as Mock).mockResolvedValue({
       gitExternalRepoInfo: vi.fn().mockResolvedValue({ access_mode: "PUBLIC" })
     })
     const { some } = __$mock_fp_ts_lib_Option

@@ -15,7 +15,7 @@ vi.mock("vscode", () => ({
   }
 }))
 
-vi.mock("../../adt/conections", () => ({ getClient: vi.fn() }))
+vi.mock("../../adt/conections", () => ({ getOrCreateClient: vi.fn() }))
 vi.mock("../telemetry", () => ({ logTelemetry: vi.fn() }))
 vi.mock("./toolRegistry", () => ({
   registerToolWithRegistry: vi.fn(function () {
@@ -30,7 +30,7 @@ vi.mock("./toolGuard", () => ({
   })
 }))
 import { ABAPDumpAnalysisTool } from "./dumpAnalysisTool"
-import { getClient } from "../../adt/conections"
+import { getOrCreateClient } from "../../adt/conections"
 import { logTelemetry } from "../telemetry"
 import type { Mock } from "vitest"
 
@@ -51,7 +51,7 @@ describe("ABAPDumpAnalysisTool", () => {
   beforeEach(() => {
     tool = new ABAPDumpAnalysisTool()
     vi.clearAllMocks()
-    ;(getClient as Mock).mockReturnValue(mockClient)
+    ;(getOrCreateClient as Mock).mockResolvedValue(mockClient)
   })
 
   describe("prepareInvocation", () => {
@@ -96,7 +96,7 @@ describe("ABAPDumpAnalysisTool", () => {
       await tool
         .invoke(makeOptions({ action: "list_dumps", connectionId: "DEV100" }), mockToken)
         .catch(() => {})
-      expect(getClient).toHaveBeenCalledWith("dev100")
+      expect(getOrCreateClient).toHaveBeenCalledWith("dev100")
     })
 
     it("throws when analyze_dump called without dumpId", async () => {
@@ -112,7 +112,7 @@ describe("ABAPDumpAnalysisTool", () => {
     })
 
     it("wraps errors from client calls", async () => {
-      ;(getClient as Mock).mockImplementation(function () {
+      ;(getOrCreateClient as Mock).mockImplementation(function () {
         throw new Error("client error")
       })
       await expect(

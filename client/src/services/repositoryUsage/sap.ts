@@ -1,4 +1,4 @@
-import { getClient } from "../../adt/conections"
+import { getOrCreateClient } from "../../adt/conections"
 import { AdtRelationApi, type RelationObject } from "../../adt/relationApi"
 import { getSearchService } from "../abapSearchService"
 import { normalizeUsageReferences } from "../whereUsedReferences"
@@ -64,11 +64,17 @@ export class UsageSap {
       const where = [...new Set(patterns.map(pattern => pattern.trim().toUpperCase()))]
         .map(pattern => likeCondition("devclass", pattern))
         .join(" OR ")
-      const rows = await countedQuery(getClient(connection), "tdevc", ["devclass"], where, signal)
+      const rows = await countedQuery(
+        await getOrCreateClient(connection),
+        "tdevc",
+        ["devclass"],
+        where,
+        signal
+      )
       return [...new Set(rows.map(row => row.DEVCLASS))].sort()
     }
     const rows = await countedQuery(
-      getClient(connection),
+      await getOrCreateClient(connection),
       "tdevc",
       ["devclass", "parentcl"],
       "",
@@ -103,7 +109,7 @@ export class UsageSap {
     signal: AbortSignal
   ): Promise<InventoryObject[]> {
     const rows = await countedQuery(
-      getClient(connection),
+      await getOrCreateClient(connection),
       "tadir",
       ["pgmid", "object", "obj_name", "devclass"],
       `devclass = ${sqlLiteral(packageName)}`,
@@ -130,7 +136,7 @@ export class UsageSap {
       throw new Error("Choose function groups with the same first character")
     const byName = new Map(groups.map(group => [group.objectName, group]))
     const rows = await countedQuery(
-      getClient(connection),
+      await getOrCreateClient(connection),
       "enlfdir",
       ["area", "funcname"],
       likeCondition("area", prefixes[0] + "*"),
@@ -205,7 +211,7 @@ export class UsageSap {
       completedFunctionMappings: [...completedMappings],
       completedTransactionPrefixes: [...completedPrefixes]
     })
-    const client = getClient(state.connectionId)
+    const client = await getOrCreateClient(state.connectionId)
     for (const prefix of transactionPrefixes) {
       if (completedPrefixes.has(prefix)) continue
       for (const row of await countedQuery(
@@ -259,7 +265,14 @@ export class UsageSap {
     progress: (done: number, total: number) => Promise<void>,
     options: JobOptions = {}
   ) {
-    return collectLatestJobs(getClient(connection), from, to, signal, progress, options)
+    return collectLatestJobs(
+      await getOrCreateClient(connection),
+      from,
+      to,
+      signal,
+      progress,
+      options
+    )
   }
 
   async resolve(connection: string, key: string, signal: AbortSignal): Promise<RelationObject> {
@@ -377,7 +390,7 @@ export class UsageSap {
     if (direction === "WUL") {
       try {
         abortIfNeeded(signal)
-        const client = getClient(connection)
+        const client = await getOrCreateClient(connection)
         const uri = getOptimalObjectURI(root.type, root.uri)
         let line = 1,
           character = 0

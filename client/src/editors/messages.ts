@@ -14,7 +14,7 @@ import {
 import { XMLParser } from "fast-xml-parser"
 import { decodeHTML } from "entities"
 import path from "path"
-import { getClient } from "../adt/conections"
+import { getOrCreateClient } from "../adt/conections"
 import { funWindow as window } from "../services/funMessenger"
 
 const parser = new XMLParser({
@@ -104,7 +104,7 @@ export class MessagesProvider implements CustomTextEditorProvider {
       switch (message?.type) {
         case "doc":
           if (message?.url) {
-            const client = getClient(document.uri.authority)
+            const client = await getOrCreateClient(document.uri.authority)
             const contents = await client.httpClient.request(message.url)
             window.createWebviewPanel(
               "LONGTEXT",

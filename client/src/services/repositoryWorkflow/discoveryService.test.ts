@@ -1,7 +1,7 @@
 import { vi } from "vitest"
 
 const { runQuery } = vi.hoisted(() => ({ runQuery: vi.fn() }))
-vi.mock("../../adt/conections", () => ({ getClient: vi.fn(() => ({ runQuery })) }))
+vi.mock("../../adt/conections", () => ({ getOrCreateClient: vi.fn(async () => ({ runQuery })) }))
 
 import {
   PACKAGE_DISCOVERY_SQL,

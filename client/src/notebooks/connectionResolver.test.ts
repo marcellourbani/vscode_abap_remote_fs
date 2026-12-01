@@ -1,5 +1,5 @@
 vi.mock("../config", () => ({ connectedRoots: vi.fn() }))
-vi.mock("../adt/conections", () => ({ getClient: vi.fn() }))
+vi.mock("../adt/conections", () => ({ getOrCreateClient: vi.fn() }))
 vi.mock("../services/funMessenger", () => ({
   funWindow: {
     showWarningMessage: vi.fn(),
@@ -21,12 +21,12 @@ vi.mock("vscode", () => ({}))
 
 import { resolveConnection, NotebookConnectionError } from "./connectionResolver"
 import { connectedRoots } from "../config"
-import { getClient } from "../adt/conections"
+import { getOrCreateClient } from "../adt/conections"
 import { funWindow as window } from "../services/funMessenger"
 import type { Mock } from "vitest"
 
 const mockConnectedRoots = connectedRoots as Mock
-const mockGetClient = getClient as Mock
+const mockGetClient = getOrCreateClient as Mock
 const mockShowWarningMessage = (window as any).showWarningMessage as Mock
 const mockShowQuickPick = (window as any).showQuickPick as Mock
 
@@ -67,7 +67,7 @@ describe("resolveConnection — single system", () => {
 
   test("shows confirmation dialog when only one system connected", async () => {
     mockShowWarningMessage.mockResolvedValue("Yes, run")
-    mockGetClient.mockReturnValue({/* mock client */})
+    mockGetClient.mockResolvedValue({/* mock client */})
     await resolveConnection()
     expect(mockShowWarningMessage).toHaveBeenCalledWith(
       expect.stringContaining("dev100"),
@@ -76,10 +76,26 @@ describe("resolveConnection — single system", () => {
     )
   })
 
+  test("does not initialize a mounted system until confirmation completes", async () => {
+    let confirm!: (answer: string) => void
+    mockShowWarningMessage.mockReturnValue(
+      new Promise<string>(resolve => {
+        confirm = resolve
+      })
+    )
+    const client = { runQuery: vi.fn() }
+    mockGetClient.mockResolvedValue(client)
+    const pending = resolveConnection()
+    expect(mockGetClient).not.toHaveBeenCalled()
+    confirm("Yes, run")
+    await expect(pending).resolves.toEqual({ connectionId: "dev100", client })
+    expect(mockGetClient).toHaveBeenCalledWith("dev100")
+  })
+
   test("returns resolved connection when user confirms", async () => {
     const fakeClient = { runQuery: vi.fn() }
     mockShowWarningMessage.mockResolvedValue("Yes, run")
-    mockGetClient.mockReturnValue(fakeClient)
+    mockGetClient.mockResolvedValue(fakeClient)
     const result = await resolveConnection()
     expect(result.connectionId).toBe("dev100")
     expect(result.client).toBe(fakeClient)
@@ -89,13 +105,12 @@ describe("resolveConnection — single system", () => {
     mockShowWarningMessage.mockResolvedValue(undefined)
     await expect(resolveConnection()).rejects.toThrow(NotebookConnectionError)
     await expect(resolveConnection()).rejects.toThrow("cancelled")
+    expect(mockGetClient).not.toHaveBeenCalled()
   })
 
-  test("throws NotebookConnectionError when getClient throws", async () => {
+  test("throws NotebookConnectionError when getOrCreateClient throws", async () => {
     mockShowWarningMessage.mockResolvedValue("Yes, run")
-    mockGetClient.mockImplementation(function () {
-      throw new Error("client creation failed")
-    })
+    mockGetClient.mockRejectedValue(new Error("client creation failed"))
     await expect(resolveConnection()).rejects.toThrow(NotebookConnectionError)
     await expect(resolveConnection()).rejects.toThrow("connection failed")
   })
@@ -150,18 +165,16 @@ describe("resolveConnection — multiple systems", () => {
     const fakeClient = { runQuery: vi.fn() }
     mockShowQuickPick.mockResolvedValue({ label: "qas200" })
     mockShowWarningMessage.mockResolvedValue("Yes, run")
-    mockGetClient.mockReturnValue(fakeClient)
+    mockGetClient.mockResolvedValue(fakeClient)
     const result = await resolveConnection()
     expect(result.connectionId).toBe("qas200")
     expect(result.client).toBe(fakeClient)
   })
 
-  test("throws NotebookConnectionError when getClient throws for selected system", async () => {
+  test("throws NotebookConnectionError when getOrCreateClient throws for selected system", async () => {
     mockShowQuickPick.mockResolvedValue({ label: "dev100" })
     mockShowWarningMessage.mockResolvedValue("Yes, run")
-    mockGetClient.mockImplementation(function () {
-      throw new Error("net error")
-    })
+    mockGetClient.mockRejectedValue(new Error("net error"))
     await expect(resolveConnection()).rejects.toThrow(NotebookConnectionError)
   })
 })

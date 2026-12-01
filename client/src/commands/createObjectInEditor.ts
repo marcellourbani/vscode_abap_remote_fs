@@ -22,7 +22,7 @@ import { fromNode } from "abapobject"
 import { transportValidators } from "../adt/AdtTransports"
 import { PACKAGE, AdtObjectCreator } from "../adt/operations/AdtObjectCreator"
 import { AdtObjectFinder, MySearchResult, pathSequence } from "../adt/operations/AdtObjectFinder"
-import { getClient, getRoot } from "../adt/conections"
+import { getOrCreateClient, getOrCreateRoot, getRoot } from "../adt/conections"
 import { pickAdtRoot } from "../config"
 import { caughtToString, fieldOrder, log } from "../lib"
 import { funWindow as window } from "../services/funMessenger"
@@ -258,7 +258,7 @@ async function buildCreationDetails(connId: string, input: CreateObjectFormInput
     responsible,
     // Use the connection's logon language as master language, otherwise
     // abap-adt-api falls back to a hardcoded "EN" in the creation XML.
-    language: getClient(connId).language
+    language: (await getOrCreateClient(connId)).language
   }
 
   if (typeInfo.isServiceBinding) {
@@ -390,7 +390,9 @@ async function resolveTransportForCreate(
   }
 
   if (input.transportMode === "new" && input.newTransportText) {
-    const transport = await getClient(connId).createTransport(
+    const transport = await (
+      await getOrCreateClient(connId)
+    ).createTransport(
       details.objectContentPath,
       input.newTransportText,
       details.devclass,
@@ -415,7 +417,7 @@ async function getCreateObjectFormContext(
   uri: Uri | undefined
 ): Promise<CreateObjectFormContext> {
   const creator = new AdtObjectCreator(connId) as any
-  const hierarchy = pathSequence(getRoot(connId), uri)
+  const hierarchy = pathSequence(await getOrCreateRoot(connId), uri)
   const initialParents: Record<string, string> = {}
 
   for (const type of new Set(
@@ -435,13 +437,17 @@ async function getCreateObjectFormContext(
 }
 
 async function fetchTransportInfo(connId: string, details: CreationDetails) {
-  return getClient(connId).transportInfo(details.objectContentPath, details.devclass, "I")
+  return (await getOrCreateClient(connId)).transportInfo(
+    details.objectContentPath,
+    details.devclass,
+    "I"
+  )
 }
 
 async function getTransportLayerOptions(
   connId: string
 ): Promise<CreateObjectTransportLayerOption[]> {
-  const layers = await getClient(connId).packageSearchHelp("transportlayers")
+  const layers = await (await getOrCreateClient(connId)).packageSearchHelp("transportlayers")
   const items = layers.map(layer => ({
     label: layer.name,
     description: layer.description,
@@ -477,7 +483,7 @@ function guessObjectTypeFromHierarchy(hierarchy: FileStat[]): CreatableType | un
 async function searchPackages(connId: string, query: string): Promise<PackageSuggestion[]> {
   const searchText = query.trim().toUpperCase()
   if (searchText.length < 2) return []
-  const client = getClient(connId)
+  const client = await getOrCreateClient(connId)
   const results = await client.searchObject(`${searchText}*`, PACKAGE)
   const mapped = await MySearchResult.createResults(results, client)
   return mapped.slice(0, 20).map(result => ({
@@ -543,7 +549,7 @@ async function createObjectFromForm(connId: string, rawInput: CreateObjectFormIn
   const details = await buildCreationDetails(connId, input)
   await details.creator.validateObject(details.options)
   details.options.transport = await resolveTransportForCreate(connId, input, details)
-  await getClient(connId).createObject(details.options)
+  await (await getOrCreateClient(connId)).createObject(details.options)
 
   const parent = await details.creator.getAndRefreshParent(details.options)
   const obj = fromNode(

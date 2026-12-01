@@ -11,7 +11,7 @@ import { resolve, dirname } from "node:path"
 import { mkdir, writeFile, readFile } from "node:fs/promises"
 import { z } from "zod"
 import { NSSLASH, isString } from "../lib"
-import { uriRoot, getRoot, ADTSCHEME } from "../adt/conections"
+import { getOrCreateRoot, getRoot, ADTSCHEME } from "../adt/conections"
 import { isAbapFolder, type AbapStat, isAbapStat, isFolder } from "abapfs"
 
 interface FavouriteCache {
@@ -69,7 +69,7 @@ export class FavItem extends TreeItem {
         if (cached) children.push(...cached.children)
         else {
           const uri = Uri.parse(favuri)
-          const root = uriRoot(uri)
+          const root = await getOrCreateRoot(uri.authority)
           const node = await root.getNodeAsync(uri.path)
           if (children.length === 0 && isFolder(node)) {
             if (isAbapFolder(node)) if (node?.size === 0) await node.refresh()
@@ -161,7 +161,7 @@ function nodeLabel(connId: string, node: FileStat, uri: Uri) {
 }
 
 async function favouriteFromUri(uri: Uri, dynamic: boolean): Promise<Favourite> {
-  const root = getRoot(uri.authority)
+  const root = await getOrCreateRoot(uri.authority)
   const node = await root.getNodeAsync(uri.path)
   if (!node) throw new Error(`Favourite not found:${uri.toString()}`)
   const collapsibleState = isFolder(node)

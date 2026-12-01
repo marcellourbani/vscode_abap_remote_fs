@@ -1,5 +1,5 @@
 import * as vscode from "vscode"
-import { getClient } from "../../adt/conections"
+import { getOrCreateClient } from "../../adt/conections"
 import { ADTClient, type KeywordDocuVersion } from "abap-adt-api"
 import { logTelemetry } from "../telemetry"
 import { registerToolWithRegistry } from "./toolRegistry"
@@ -144,7 +144,7 @@ async function readKeywordDocumentation(request: KeywordDocuRequest): Promise<st
   const { connectionId } = request
   let client: ADTClient
   try {
-    client = getClient(connectionId)
+    client = await getOrCreateClient(connectionId)
   } catch (error) {
     return `Could not use SAP connection ${connectionId}: ${errorMessage(error)}`
   }

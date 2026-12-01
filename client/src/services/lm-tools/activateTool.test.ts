@@ -39,22 +39,23 @@ vi.mock("vscode", () => ({
   }
 }))
 
-vi.mock("../conections", () => ({
+vi.mock("../../adt/conections", () => ({
   getClient: vi.fn(),
+  getOrCreateClient: vi.fn(),
   getOrCreateRoot: vi.fn(async () => ({ findByAdtUri: mocks.findByAdtUri }))
 }))
 
-vi.mock("../operations/AdtObjectActivator", () => ({
+vi.mock("../../adt/operations/AdtObjectActivator", () => ({
   AdtObjectActivator: {
     get: vi.fn()
   }
 }))
 
-vi.mock("../../services/telemetry", () => ({
+vi.mock("../telemetry", () => ({
   logTelemetry: vi.fn()
 }))
 
-vi.mock("../../services/lm-tools/toolGuard", () => ({
+vi.mock("./toolGuard", () => ({
   assertToolInvocationAuthorized: vi.fn(),
   isToolInvocationAuthorized: vi.fn(function () {
     return true
@@ -65,12 +66,10 @@ vi.mock("../../listeners", () => ({
   showHideActivate: vi.fn()
 }))
 
-import { ActivateTool } from "./activate"
-import { getClient } from "../conections"
-import { AdtObjectActivator } from "../operations/AdtObjectActivator"
-import type { MockedFunction, Mock } from "vitest"
-
-const mockGetClient = getClient as MockedFunction<typeof getClient>
+import { ActivateTool } from "./activateTool"
+import { getClient, getOrCreateClient, getOrCreateRoot } from "../../adt/conections"
+import { AdtObjectActivator } from "../../adt/operations/AdtObjectActivator"
+import type { Mock } from "vitest"
 
 const mockToken = {} as any
 const inactiveObject = {
@@ -84,6 +83,9 @@ const inactiveObject = {
 
 beforeEach(() => {
   vi.clearAllMocks()
+  vi.mocked(getClient).mockImplementation(() => {
+    throw new Error("No existing client")
+  })
   mocks.findByAdtUri.mockImplementation(async (uri: string) => ({
     path: uri.replace("/sap/bc/adt", "/Source Library")
   }))
@@ -97,7 +99,7 @@ describe("ActivateTool", () => {
   })
 
   describe("invoke", () => {
-    test("gets and filters inactive objects", async () => {
+    test("gets and filters inactive objects without a pre-existing client", async () => {
       const mockActivator = {
         getInactiveObjects: vi.fn().mockResolvedValue([
           inactiveObject,
@@ -108,7 +110,6 @@ describe("ActivateTool", () => {
           }
         ])
       }
-      mockGetClient.mockReturnValue({} as any)
       ;(AdtObjectActivator.get as Mock).mockReturnValue(mockActivator)
 
       const result = await tool.invoke(
@@ -124,6 +125,9 @@ describe("ActivateTool", () => {
 
       const payload = JSON.parse((result as any).content[0].value)
       expect(payload.count).toBe(1)
+      expect(getClient).not.toHaveBeenCalled()
+      expect(getOrCreateClient).not.toHaveBeenCalled()
+      expect(AdtObjectActivator.get).toHaveBeenCalledWith("dev100")
       expect(payload.objects[0]).toMatchObject({
         name: "ZTEST_I01",
         url: "adt://dev100/sap/bc/adt/programs/includes/ztest_i01",
@@ -140,7 +144,6 @@ describe("ActivateTool", () => {
       const mockActivator = {
         getInactiveObjects: vi.fn().mockResolvedValue([inactiveObject])
       }
-      mockGetClient.mockReturnValue({} as any)
       ;(AdtObjectActivator.get as Mock).mockReturnValue(mockActivator)
 
       const result = await tool.invoke(
@@ -178,7 +181,6 @@ describe("ActivateTool", () => {
           notInactiveUris: []
         })
       }
-      mockGetClient.mockReturnValue({} as any)
       ;(AdtObjectActivator.get as Mock).mockReturnValue(mockActivator)
 
       const url = "adt://dev100/sap/bc/adt/programs/includes/ztest_i01"
@@ -226,7 +228,6 @@ describe("ActivateTool", () => {
           notInactiveUris: []
         })
       }
-      mockGetClient.mockReturnValue({} as any)
       ;(AdtObjectActivator.get as Mock).mockReturnValue(mockActivator)
 
       const result = await tool.invoke(
@@ -252,8 +253,6 @@ describe("ActivateTool", () => {
     })
 
     test("rejects activation URLs for another connection", async () => {
-      mockGetClient.mockReturnValue({} as any)
-
       await expect(
         tool.invoke(
           {
@@ -270,9 +269,7 @@ describe("ActivateTool", () => {
   })
 
   describe("prepareInvocation", () => {
-    test("returns activation count when client found", () => {
-      mockGetClient.mockReturnValue({} as any)
-
+    test("returns activation count without an existing client", () => {
       const result = tool.prepareInvocation!(
         {
           input: {
@@ -288,17 +285,23 @@ describe("ActivateTool", () => {
       )
 
       expect((result as any).invocationMessage).toContain("Activating 2 object(s)")
+      expect(getClient).not.toHaveBeenCalled()
+      expect(getOrCreateClient).not.toHaveBeenCalled()
+      expect(getOrCreateRoot).not.toHaveBeenCalled()
+      expect(AdtObjectActivator.get).not.toHaveBeenCalled()
     })
 
-    test("throws when no client for authority", () => {
-      mockGetClient.mockReturnValue(undefined as any)
+    test("prepares inactive-object listing without a client or login", () => {
+      const result = tool.prepareInvocation!(
+        { input: { action: "get_inactive_objects", connectionId: "unknown" } } as any,
+        mockToken
+      )
 
-      expect(() =>
-        tool.prepareInvocation!(
-          { input: { action: "get_inactive_objects", connectionId: "unknown" } } as any,
-          mockToken
-        )
-      ).toThrow("No ABAP filesystem registered")
+      expect((result as any).invocationMessage).toBe("Loading inactive objects from unknown")
+      expect(getClient).not.toHaveBeenCalled()
+      expect(getOrCreateClient).not.toHaveBeenCalled()
+      expect(getOrCreateRoot).not.toHaveBeenCalled()
+      expect(AdtObjectActivator.get).not.toHaveBeenCalled()
     })
   })
 })

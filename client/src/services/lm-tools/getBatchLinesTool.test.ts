@@ -16,7 +16,7 @@ vi.mock("vscode", () => ({
 }))
 
 vi.mock("../../adt/conections", () => ({
-  getClient: vi.fn(),
+  getOrCreateClient: vi.fn(),
   abapUri: vi.fn()
 }))
 vi.mock("../telemetry", () => ({ logTelemetry: vi.fn() }))
@@ -45,7 +45,7 @@ vi.mock("./toolGuard", () => ({
 
 import { GetBatchLinesTool } from "./getBatchLinesTool"
 import { getSearchService } from "../abapSearchService"
-import { getClient } from "../../adt/conections"
+import { getOrCreateClient } from "../../adt/conections"
 import { logTelemetry } from "../telemetry"
 import { funWindow as window } from "../funMessenger"
 import type { Mock } from "vitest"
@@ -66,7 +66,7 @@ describe("GetBatchLinesTool", () => {
     tool = new GetBatchLinesTool()
     vi.clearAllMocks()
     ;(getSearchService as Mock).mockReturnValue(mockSearcher)
-    ;(getClient as Mock).mockReturnValue(mockClient)
+    ;(getOrCreateClient as Mock).mockResolvedValue(mockClient)
     ;(window as any).activeTextEditor = undefined
   })
 

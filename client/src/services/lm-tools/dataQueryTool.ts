@@ -13,7 +13,7 @@ import {
   type SortColumn,
   type ColumnFilter
 } from "../webviewManager"
-import { getClient } from "../../adt/conections"
+import { getOrCreateClient } from "../../adt/conections"
 import { getSAPSystemInfo } from "../sapSystemInfo"
 import { funWindow as window } from "../funMessenger"
 import { assertToolInvocationAuthorized } from "./toolGuard"
@@ -188,7 +188,7 @@ export class ExecuteDataQueryTool implements vscode.LanguageModelTool<IExecuteDa
             )
           } else if (sql) {
             let targetConnectionId = connectionId || "default"
-            const client = getClient(targetConnectionId)
+            const client = await getOrCreateClient(targetConnectionId)
             if (!client) {
               throw new Error(`No client found for connection: ${targetConnectionId}`)
             }
@@ -347,7 +347,7 @@ export class ExecuteDataQueryTool implements vscode.LanguageModelTool<IExecuteDa
       values = data.values
     } else {
       const targetConnectionId = connectionId || "default"
-      const client = getClient(targetConnectionId)
+      const client = await getOrCreateClient(targetConnectionId)
       if (!client) throw new Error(`No client found for connection: ${targetConnectionId}`)
       const limit = maxRows ?? 10000
       const result = await client.runQuery(sql!, limit, true)
@@ -397,7 +397,7 @@ export class ExecuteDataQueryTool implements vscode.LanguageModelTool<IExecuteDa
     maxRows: number | undefined
   ): Promise<vscode.LanguageModelToolResult> {
     const targetConnectionId = connectionId || "default"
-    const client = getClient(targetConnectionId)
+    const client = await getOrCreateClient(targetConnectionId)
 
     if (!client) {
       throw new Error(`No client found for connection: ${targetConnectionId}`)

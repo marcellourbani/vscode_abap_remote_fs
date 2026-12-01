@@ -1,4 +1,4 @@
-import { getClient } from "../../adt/conections"
+import { getOrCreateClient } from "../../adt/conections"
 import type { RepositoryCriteria, RepositoryObjectRecord } from "./types"
 
 const MAX_DISCOVERY_ROWS = 10_000_000
@@ -63,7 +63,7 @@ export class RepositoryDiscoveryService {
     criteria: RepositoryCriteria,
     completedPackages: Set<string> = new Set()
   ): AsyncGenerator<PackageDiscoveryResult> {
-    const client = getClient(connectionId)
+    const client = await getOrCreateClient(connectionId)
     const packageResult = await client.runQuery(PACKAGE_DISCOVERY_SQL, 1_000_000, true)
     const packages = buildPackageIndex(packageResult.values ?? [])
     const objectNamePattern = criteria.includeNames[0]

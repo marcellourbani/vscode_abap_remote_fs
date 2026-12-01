@@ -16,7 +16,7 @@ vi.mock("vscode", () => ({
 }))
 
 vi.mock("../../adt/conections", () => ({
-  getClient: vi.fn(),
+  getOrCreateClient: vi.fn(),
   getOrCreateRoot: vi.fn()
 }))
 vi.mock("../telemetry", () => ({ logTelemetry: vi.fn() }))
@@ -40,7 +40,7 @@ vi.mock("./toolGuard", () => ({
 
 import { ABAPWhereUsedTool } from "./whereUsedTool"
 import { getSearchService } from "../abapSearchService"
-import { getClient } from "../../adt/conections"
+import { getOrCreateClient } from "../../adt/conections"
 import { logTelemetry } from "../telemetry"
 import { normalizeUsageReferences } from "../whereUsedReferences"
 import type { Mock } from "vitest"
@@ -146,7 +146,7 @@ describe("ABAPWhereUsedTool", () => {
     tool = new ABAPWhereUsedTool()
     vi.clearAllMocks()
     ;(getSearchService as Mock).mockReturnValue(mockSearcher)
-    ;(getClient as Mock).mockReturnValue(mockClient)
+    ;(getOrCreateClient as Mock).mockResolvedValue(mockClient)
     mockGetObjectSource.mockResolvedValue("REPORT ztest.\nWRITE 'hello'.\n")
     mockUsageReferences.mockResolvedValue([])
     mockUsageReferenceSnippets.mockResolvedValue([])
@@ -381,7 +381,7 @@ describe("ABAPWhereUsedTool", () => {
     })
 
     it("wraps errors from client calls", async () => {
-      ;(getClient as Mock).mockImplementation(function () {
+      ;(getOrCreateClient as Mock).mockImplementation(function () {
         throw new Error("where-used service down")
       })
       mockSearcher.searchObjects.mockResolvedValue([

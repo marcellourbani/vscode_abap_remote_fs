@@ -1,4 +1,4 @@
-import { getClient } from "../../adt/conections"
+import { getOrCreateClient } from "../../adt/conections"
 import { getObjectTypeConfig } from "abapobject"
 
 /**
@@ -226,7 +226,7 @@ export async function getCompleteTableStructure(
   objectUri: string
 ): Promise<string> {
   try {
-    const client = getClient(connectionId)
+    const client = await getOrCreateClient(connectionId)
     const sanitizedName = sanitizeObjectName(objectName)
 
     const mainTableURI = getOptimalObjectURI("TABL/TA", objectUri)
@@ -337,7 +337,7 @@ export async function resolveCorrectURI(
   connectionId: string
 ): Promise<string> {
   try {
-    const client = getClient(connectionId)
+    const client = await getOrCreateClient(connectionId)
 
     const pathSteps = await client.findObjectPath(originalUri)
 
@@ -421,7 +421,7 @@ export async function getObjectEnhancements(
       return cached.result
     }
 
-    const client = getClient(connectionId)
+    const client = await getOrCreateClient(connectionId)
 
     // Ensure we have a proper source/main path
     let sourceMainPath = objectUriOrPath

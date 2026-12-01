@@ -13,7 +13,7 @@ vi.mock("../lib", () => ({
 vi.mock("../api", () => ({}))
 vi.mock("./conections", () => ({
   uriRoot: vi.fn(),
-  getClient: vi.fn()
+  getOrCreateClient: vi.fn()
 }))
 vi.mock("abapfs", () => ({
   isAbapStat: vi.fn(),
@@ -30,7 +30,7 @@ import {
   pickTransportForExistingObjectWrite,
   TransportPickerError
 } from "./AdtTransports"
-import { getClient, uriRoot } from "./conections"
+import { getOrCreateClient, uriRoot } from "./conections"
 import { isAbapStat } from "abapfs"
 import { funWindow as window } from "../services/funMessenger"
 import { withp } from "../lib"
@@ -286,7 +286,7 @@ describe("selectTransportIfNeeded", () => {
     const client = { transportInfo: vi.fn() }
     vi.mocked(isAbapStat).mockReturnValue(true)
     vi.mocked(uriRoot).mockReturnValue(root as any)
-    vi.mocked(getClient).mockReturnValue(client as any)
+    vi.mocked(getOrCreateClient).mockReturnValue(client as any)
 
     const result = await selectTransportIfNeeded({
       path: "/ZPROG.prog.abap",
@@ -294,7 +294,7 @@ describe("selectTransportIfNeeded", () => {
     } as any)
 
     expect(result).toEqual({ cancelled: false, transport: "DEVK900123" })
-    expect(getClient).not.toHaveBeenCalled()
+    expect(getOrCreateClient).not.toHaveBeenCalled()
     expect(client.transportInfo).not.toHaveBeenCalled()
   })
 })

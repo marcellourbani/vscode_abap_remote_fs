@@ -127,7 +127,7 @@ vi.mock("../../views/abapgit", () => ({
 }))
 
 vi.mock("../../adt/conections", () => ({
-  getClient: vi.fn(),
+  getOrCreateClient: vi.fn(),
   uriRoot: vi.fn()
 }))
 

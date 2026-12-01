@@ -82,7 +82,7 @@ vi.mock("../../lib", () => ({
   viewableObjecttypes: new Set()
 }))
 vi.mock("../../adt/conections", () => ({
-  getClient: vi.fn(),
+  getOrCreateClient: vi.fn(),
   abapUri: vi.fn()
 }))
 vi.mock("../telemetry", () => ({ logTelemetry: vi.fn() }))

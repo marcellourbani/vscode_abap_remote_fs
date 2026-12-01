@@ -37,7 +37,7 @@ vi.mock("vscode", () => ({
   }
 }))
 
-vi.mock("../../adt/conections", () => ({ getClient: vi.fn() }))
+vi.mock("../../adt/conections", () => ({ getOrCreateClient: vi.fn() }))
 vi.mock("../../config", () => ({
   connectedRoots: vi.fn(function () {
     return new Map()
@@ -75,7 +75,7 @@ vi.mock("./toolGuard", () => ({ assertToolInvocationAuthorized: vi.fn() }))
 
 import * as vscode from "vscode"
 import { ExecuteDataQueryTool } from "./dataQueryTool"
-import { getClient } from "../../adt/conections"
+import { getOrCreateClient } from "../../adt/conections"
 import { clearSessionProductionSqlPreferences } from "../productionSqlControl"
 import { funWindow } from "../funMessenger"
 import { getSAPSystemInfo } from "../sapSystemInfo"
@@ -479,7 +479,7 @@ describe("ExecuteDataQueryTool - download_to_file invoke", () => {
     ;(getSAPSystemInfo as Mock).mockResolvedValue({
       currentClient: { category: "Production" }
     })
-    ;(getClient as Mock).mockReturnValue({
+    ;(getOrCreateClient as Mock).mockResolvedValue({
       runQuery: vi.fn().mockResolvedValue({
         columns: [{ name: "MATNR" }],
         values: [{ MATNR: "000001" }]
@@ -510,7 +510,7 @@ describe("ExecuteDataQueryTool - download_to_file invoke", () => {
       columns: [{ name: "MATNR" }],
       values: [{ MATNR: "000001" }]
     })
-    ;(getClient as Mock).mockReturnValue({ runQuery })
+    ;(getOrCreateClient as Mock).mockResolvedValue({ runQuery })
 
     const result: any = await tool.invoke(
       makeOptions({
@@ -527,7 +527,7 @@ describe("ExecuteDataQueryTool - download_to_file invoke", () => {
   })
 
   it("does not write file when query returns 0 rows", async () => {
-    ;(getClient as Mock).mockReturnValue({
+    ;(getOrCreateClient as Mock).mockResolvedValue({
       runQuery: vi.fn().mockResolvedValue({ columns: [{ name: "MATNR" }], values: [] })
     })
     const result: any = await tool.invoke(
@@ -545,7 +545,7 @@ describe("ExecuteDataQueryTool - download_to_file invoke", () => {
   })
 
   it("does not write file when rowRange slices to empty", async () => {
-    ;(getClient as Mock).mockReturnValue({
+    ;(getOrCreateClient as Mock).mockResolvedValue({
       runQuery: vi.fn().mockResolvedValue({
         columns: [{ name: "MATNR" }],
         values: [{ MATNR: "000001" }, { MATNR: "000002" }]
@@ -567,7 +567,7 @@ describe("ExecuteDataQueryTool - download_to_file invoke", () => {
   })
 
   it("appends fileType extension to the written path", async () => {
-    ;(getClient as Mock).mockReturnValue({
+    ;(getOrCreateClient as Mock).mockResolvedValue({
       runQuery: vi.fn().mockResolvedValue({
         columns: [{ name: "MATNR" }],
         values: [{ MATNR: "000001" }]
@@ -589,7 +589,7 @@ describe("ExecuteDataQueryTool - download_to_file invoke", () => {
   })
 
   it("applies rowRange slice before writing", async () => {
-    ;(getClient as Mock).mockReturnValue({
+    ;(getOrCreateClient as Mock).mockResolvedValue({
       runQuery: vi.fn().mockResolvedValue({
         columns: [{ name: "MATNR" }],
         values: [{ MATNR: "A" }, { MATNR: "B" }, { MATNR: "C" }, { MATNR: "D" }]
@@ -618,7 +618,7 @@ describe("ExecuteDataQueryTool - download_to_file invoke", () => {
   })
 
   it("writes CSV with BOM and preserves leading zeros as-is", async () => {
-    ;(getClient as Mock).mockReturnValue({
+    ;(getOrCreateClient as Mock).mockResolvedValue({
       runQuery: vi.fn().mockResolvedValue({
         columns: [{ name: "MATNR" }, { name: "ERSDA" }],
         values: [{ MATNR: "000123", ERSDA: "20241231" }]
@@ -642,7 +642,7 @@ describe("ExecuteDataQueryTool - download_to_file invoke", () => {
   })
 
   it("writes xlsx with all cells as text (numFmt @)", async () => {
-    ;(getClient as Mock).mockReturnValue({
+    ;(getOrCreateClient as Mock).mockResolvedValue({
       runQuery: vi.fn().mockResolvedValue({
         columns: [{ name: "MATNR" }, { name: "ERSDA" }],
         values: [{ MATNR: "000123", ERSDA: "20241231" }]
@@ -675,7 +675,7 @@ describe("ExecuteDataQueryTool - download_to_file invoke", () => {
   })
 
   it("formats ADT ISO date/time strings the same way the UI does", async () => {
-    ;(getClient as Mock).mockReturnValue({
+    ;(getOrCreateClient as Mock).mockResolvedValue({
       runQuery: vi.fn().mockResolvedValue({
         columns: [
           { name: "ERSDA", type: "D" },
@@ -708,7 +708,7 @@ describe("ExecuteDataQueryTool - download_to_file invoke", () => {
   })
 
   it("formats Date objects (ADT client may return real Dates, not ISO strings)", async () => {
-    ;(getClient as Mock).mockReturnValue({
+    ;(getOrCreateClient as Mock).mockResolvedValue({
       runQuery: vi.fn().mockResolvedValue({
         columns: [
           { name: "ERSDA", type: "D" },
@@ -740,7 +740,7 @@ describe("ExecuteDataQueryTool - download_to_file invoke", () => {
   it("formats stringified Date output (Date.toString()) when column type says D/T", async () => {
     // Reproduces the real-world case where the value arrived as
     // "Thu Dec 05 2024 05:30:00 GMT+0530 (India Standard Time)".
-    ;(getClient as Mock).mockReturnValue({
+    ;(getOrCreateClient as Mock).mockResolvedValue({
       runQuery: vi.fn().mockResolvedValue({
         columns: [{ name: "ERSDA", type: "D" }],
         values: [{ ERSDA: new Date("2024-12-05T00:00:00.000Z").toString() }]
@@ -762,7 +762,7 @@ describe("ExecuteDataQueryTool - download_to_file invoke", () => {
   })
 
   it("formats SAP raw YYYYMMDD / HHMMSS values from CDHDR-style tables", async () => {
-    ;(getClient as Mock).mockReturnValue({
+    ;(getOrCreateClient as Mock).mockResolvedValue({
       runQuery: vi.fn().mockResolvedValue({
         columns: [
           { name: "UDATE", type: "D" },
@@ -787,7 +787,7 @@ describe("ExecuteDataQueryTool - download_to_file invoke", () => {
   })
 
   it("renders blanks / invalid date / SAP null-dates as empty cells", async () => {
-    ;(getClient as Mock).mockReturnValue({
+    ;(getOrCreateClient as Mock).mockResolvedValue({
       runQuery: vi.fn().mockResolvedValue({
         columns: [
           { name: "LAEDA", type: "D" },

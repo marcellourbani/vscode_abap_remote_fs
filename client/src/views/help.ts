@@ -1,6 +1,6 @@
 import { ViewColumn, Uri } from "vscode"
 import { funWindow as window } from "../services/funMessenger"
-import { ADTSCHEME, getClient } from "../adt/conections"
+import { ADTSCHEME, getOrCreateClient } from "../adt/conections"
 import { AdtObjectFinder, findAbapObject } from "../adt/operations/AdtObjectFinder"
 import { injectUrlHandler } from "./utilities"
 const ABAPDOC = "ABAPDOC"
@@ -11,7 +11,7 @@ export async function showAbapDoc() {
   const uri = editor.document.uri
   const sel = editor.selection.active
   if (uri.scheme !== ADTSCHEME) return
-  const client = getClient(uri.authority)
+  const client = await getOrCreateClient(uri.authority)
   const obj = await findAbapObject(uri)
   const doc = await client
     .abapDocumentation(obj.path, editor.document.getText(), sel.line + 1, sel.character + 1)

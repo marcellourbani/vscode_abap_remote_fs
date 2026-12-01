@@ -6,7 +6,7 @@
 import * as vscode from "vscode"
 import { registerToolWithRegistry } from "./toolRegistry"
 import { logTelemetry } from "../telemetry"
-import { getClient } from "../../adt/conections"
+import { getOrCreateClient } from "../../adt/conections"
 import { assertToolInvocationAuthorized } from "./toolGuard"
 
 // ============================================================================
@@ -78,7 +78,7 @@ export class ABAPDumpAnalysisTool implements vscode.LanguageModelTool<IDumpAnaly
       // connectionId is now mandatory
       const actualConnectionId = connectionId.toLowerCase()
 
-      const client = getClient(actualConnectionId)
+      const client = await getOrCreateClient(actualConnectionId)
 
       // Validate required parameters based on action
       if (action === "analyze_dump" && !dumpId) {
