@@ -6,12 +6,12 @@ import type { RepositoryObjectRecord, RepositoryWorkflow } from "./types"
 
 const mocks = vi.hoisted(() => ({
   searchObject: vi.fn(),
-  getClient: vi.fn(),
+  getOrCreateClient: vi.fn(),
   logInfo: vi.fn()
 }))
 
 vi.mock("../../adt/conections", () => ({
-  getClient: mocks.getClient
+  getOrCreateClient: mocks.getOrCreateClient
 }))
 
 vi.mock("../../lib/logger", () => ({
@@ -65,7 +65,7 @@ describe("RepositoryUriPreparationService", () => {
   beforeEach(async () => {
     vi.clearAllMocks()
     root = await fs.mkdtemp(path.join(os.tmpdir(), "repository-uri-preparation-"))
-    mocks.getClient.mockReturnValue({ searchObject: mocks.searchObject })
+    mocks.getOrCreateClient.mockResolvedValue({ searchObject: mocks.searchObject })
     store = {
       get: vi.fn().mockResolvedValue(workflow),
       artifactPath: (_workflow, ...parts) => path.join(root, ...parts),

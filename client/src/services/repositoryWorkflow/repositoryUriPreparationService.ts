@@ -1,6 +1,6 @@
 import * as vscode from "vscode"
 import * as fs from "fs/promises"
-import { getClient } from "../../adt/conections"
+import { getOrCreateClient } from "../../adt/conections"
 import { log } from "../../lib/logger"
 import type { RepositoryObjectRecord } from "./types"
 import { WorkflowStore } from "./workflowStore"
@@ -88,7 +88,7 @@ export class RepositoryUriPreparationService {
       failedSearches: 0
     }
     if (groups.length) {
-      const client = getClient(connectionId)
+      const client = await getOrCreateClient(connectionId)
       const recordsByType = new Map<string, RepositoryObjectRecord[]>()
       for (const record of records) {
         if (record.adtUri) continue

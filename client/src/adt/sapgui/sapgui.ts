@@ -8,7 +8,7 @@ import * as path from "path"
 import opn = require("open")
 import { ProgressLocation, extensions } from "vscode"
 import { funWindow as window } from "../../services/funMessenger"
-import { getClient, getOrCreateClient } from "../conections"
+import { getOrCreateClient } from "../conections"
 import { type AbapObject, isAbapClassInclude, getObjectTypeConfig, getAllConfigs } from "abapobject"
 import { commands, Uri, workspace } from "vscode"
 import * as vscode from "vscode"
@@ -220,7 +220,7 @@ export async function openInGui(
       if (!config) return
 
       const cmd = getGuiCommand(target)
-      const client = getClient(connId)
+      const client = await getOrCreateClient(connId)
 
       // Determine the target mode based on argument or configuration preference
       let targetMode: "SAPGUI" | "WEBGUI" | "EMBEDDED" = mode || "SAPGUI"

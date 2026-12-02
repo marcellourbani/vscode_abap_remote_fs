@@ -1,11 +1,6 @@
 import { cache } from "../../lib"
-import {
-  ADTClient,
-  type classIncludes,
-  type Revision,
-  type AbapObjectStructure
-} from "abap-adt-api"
-import { getClient, abapUri, getRoot } from "../../adt/conections"
+import { type classIncludes, type Revision, type AbapObjectStructure } from "abap-adt-api"
+import { getOrCreateClient, abapUri, getOrCreateRoot } from "../../adt/conections"
 import { type AbapObject, isAbapClassInclude } from "abapobject"
 import { Uri } from "vscode"
 import { isAbapFile } from "abapfs"
@@ -35,7 +30,8 @@ export class AbapRevisionService {
   public async uriRevisions(uri: Uri, refresh: boolean) {
     if (!abapUri(uri)) return
     if (!uri.path.match(/\.abap/)) return
-    const node = await getRoot(this.connId).getNodeAsync(uri.path)
+    const root = await getOrCreateRoot(this.connId)
+    const node = await root.getNodeAsync(uri.path)
     if (!isAbapFile(node)) return
     return this.objRevisions(node.object, refresh)
   }
@@ -45,16 +41,18 @@ export class AbapRevisionService {
     structure: AbapObjectStructure,
     include?: classIncludes
   ) {
-    const prom = this.pending.get(key) || this.client.revisions(structure, include)
+    const pending = this.pending.get(key)
+    if (pending) return pending
+    const prom = getOrCreateClient(this.connId).then(client => client.revisions(structure, include))
     this.pending.set(key, prom)
-    prom.finally(() => this.pending.delete(key))
-    return prom
+    try {
+      return await prom
+    } finally {
+      this.pending.delete(key)
+    }
   }
 
-  private client: ADTClient
-  private constructor(readonly connId: string) {
-    this.client = getClient(connId)
-  }
+  private constructor(readonly connId: string) {}
   private revisions = new Map<string, Revision[]>()
   private pending = new Map<string, Promise<Revision[]>>()
   private static services = cache((connId: string) => new AbapRevisionService(connId))

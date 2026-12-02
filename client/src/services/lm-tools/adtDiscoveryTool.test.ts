@@ -43,7 +43,7 @@ vi.mock("vscode", () => {
   }
 })
 
-vi.mock("../../adt/conections", () => ({ getClient: vi.fn() }))
+vi.mock("../../adt/conections", () => ({ getOrCreateClient: vi.fn() }))
 vi.mock("../telemetry", () => ({ logTelemetry: vi.fn() }))
 vi.mock("./toolRegistry", () => ({
   registerToolWithRegistry: vi.fn(function () {
@@ -58,7 +58,7 @@ vi.mock("./toolGuard", () => ({
   })
 }))
 import { AdtDiscoveryTool } from "./adtDiscoveryTool"
-import { getClient } from "../../adt/conections"
+import { getOrCreateClient } from "../../adt/conections"
 import { logTelemetry } from "../telemetry"
 import * as __$mock_vscode from "vscode"
 import type { Mock } from "vitest"
@@ -86,7 +86,7 @@ describe("AdtDiscoveryTool", () => {
   beforeEach(() => {
     tool = new AdtDiscoveryTool()
     vi.clearAllMocks()
-    ;(getClient as Mock).mockReturnValue(mockClient)
+    ;(getOrCreateClient as Mock).mockResolvedValue(mockClient)
   })
 
   describe("prepareInvocation", () => {
@@ -150,14 +150,14 @@ describe("AdtDiscoveryTool", () => {
       ).rejects.toThrow()
     })
 
-    it("lowercases connectionId when calling getClient", async () => {
+    it("lowercases connectionId when calling getOrCreateClient", async () => {
       await tool.invoke(makeOptions({ connectionId: "DEV100" }), mockToken)
-      expect(getClient).toHaveBeenCalledWith("dev100")
+      expect(getOrCreateClient).toHaveBeenCalledWith("dev100")
     })
 
-    it("calls getClient with already-lowercase id", async () => {
+    it("calls getOrCreateClient with already-lowercase id", async () => {
       await tool.invoke(makeOptions({ connectionId: "dev100" }), mockToken)
-      expect(getClient).toHaveBeenCalledWith("dev100")
+      expect(getOrCreateClient).toHaveBeenCalledWith("dev100")
     })
 
     it("logs telemetry on invocation", async () => {
@@ -193,7 +193,10 @@ describe("AdtDiscoveryTool", () => {
       })
 
       const resultPromise = tool.invoke(makeOptions({ connectionId: "dev100" }), mockToken)
-      // Both should have been kicked off before waiting
+      // Allow lazy client acquisition to finish; neither endpoint has resolved yet.
+      await Promise.resolve()
+      expect(discoveryResolved).toBe(false)
+      expect(coreResolved).toBe(false)
       expect(mockClient.adtDiscovery).toHaveBeenCalledTimes(1)
       expect(mockClient.adtCoreDiscovery).toHaveBeenCalledTimes(1)
       await resultPromise

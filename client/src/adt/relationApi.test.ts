@@ -1,6 +1,7 @@
-vi.mock("./conections", () => ({ getClient: vi.fn() }))
+vi.mock("./conections", () => ({ getOrCreateClient: vi.fn() }))
+vi.mock("../config", () => ({ formatKey: (key: string) => key.toLowerCase() }))
 
-import { getClient } from "./conections"
+import { getOrCreateClient } from "./conections"
 import { AdtRelationApi, type RelationObject } from "./relationApi"
 import type { Mock } from "vitest"
 
@@ -36,13 +37,13 @@ describe("AdtRelationApi", () => {
 
   beforeEach(() => {
     request = vi.fn()
-    ;(getClient as Mock).mockReturnValue({ httpClient: { request } })
+    ;(getOrCreateClient as Mock).mockReturnValue({ httpClient: { request } })
   })
 
   it("normalizes connectionId and posts network requests", async () => {
     request.mockResolvedValue(response(networkXml))
     const result = await new AdtRelationApi("DEV100").network(object("ZROOT", "PROG/P", "/root"))
-    expect(getClient).toHaveBeenCalledWith("dev100")
+    expect(getOrCreateClient).toHaveBeenCalledWith("dev100")
     expect(request).toHaveBeenCalledWith(
       "/sap/bc/adt/objectrelations/network",
       expect.objectContaining({

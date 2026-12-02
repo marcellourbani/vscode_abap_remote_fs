@@ -64,7 +64,7 @@ vi.mock("../lib", () => ({
 }))
 
 vi.mock("../adt/conections", () => ({
-  uriRoot: vi.fn(function () {
+  getOrCreateRoot: vi.fn(async function () {
     return {
       getNodeAsync: vi.fn().mockResolvedValue(undefined)
     }
@@ -80,6 +80,7 @@ vi.mock("abapfs", () => ({
 }))
 
 import { FavItem, FavouritesProvider, Favourite } from "./favourites"
+import { getOrCreateRoot } from "../adt/conections"
 import * as __$mock_vscode from "vscode"
 import * as __$mock_fs_promises from "node:fs/promises"
 import type { Mock } from "vitest"
@@ -135,18 +136,23 @@ describe("FavItem – Favourite constructor (non-dynamic)", () => {
   })
 
   it("returns empty children from getChildren when no uri", async () => {
+    vi.mocked(getOrCreateRoot).mockClear()
     const fav = new Favourite({ ...makeFav(), uri: "", children: [] })
     const item = new FavItem(fav)
     const children = await item.getChildren()
     expect(children).toEqual([])
+    expect(getOrCreateRoot).not.toHaveBeenCalled()
   })
 
   it("caches children after first getChildren call", async () => {
+    vi.mocked(getOrCreateRoot).mockClear()
     const fav = makeFav()
     const item = new FavItem(fav)
+    expect(getOrCreateRoot).not.toHaveBeenCalled()
     const c1 = await item.getChildren()
     const c2 = await item.getChildren()
     expect(c1).toBe(c2)
+    expect(getOrCreateRoot).toHaveBeenCalledExactlyOnceWith("dev100")
   })
 })
 

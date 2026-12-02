@@ -20,6 +20,10 @@ This extension has been growing since 2018 and has more features than most peopl
 - **Open an issue first** — "Hey, does this exist? Should it?" takes 30 seconds to type and could save you days
 - **If it looks broken, it might just be broken** — don't rebuild the house because the doorknob is loose. File a bug
 
+### Implementation Conventions
+
+Read [AGENTS.md](AGENTS.md) before changing code, whether you are a human or an agent. It is the single home for implementation guidance: exploring/reusing helpers, connection access and key normalization, logging, LM-tool safety, and the validation workflow. This guide covers contributor setup and PR requirements; avoid duplicating those implementation rules here.
+
 ## Getting Started
 
 1. Fork the repo and clone it locally
@@ -54,7 +58,24 @@ pnpm format       # run Prettier before committing
 
 `pnpm build` fans out to `compile` and `typecheck` at the same time, so a type error anywhere fails the build. The modules (`abapObject`, `abapfs`, `sharedapi`) are consumed as TypeScript source — `main` points at `src/index.ts` — so they never emit anything and only need type-checking.
 
-Run one test project with `pnpm test --project client`, `server`, `abapObject`, or `abapfs`.
+### Running Tests
+
+Run tests from the repository root through **`pnpm test`**, not a direct Vitest command or a path into `node_modules`. The root script runs `vitest run`; `vitest.config.ts` defines the project roots, VS Code mocks/aliases, and optional backend setup files.
+
+```bash
+pnpm test                                      # all four named projects
+pnpm test --project client                      # client tests only
+pnpm test --project server                      # language-server tests only
+pnpm test --project abapObject                  # ABAP object module tests
+pnpm test --project abapfs                      # filesystem module tests
+pnpm test --project client client/src/adt/conections.test.ts
+pnpm test:watch --project client                # interactive watch mode
+pnpm test:coverage                              # coverage for the suite
+```
+
+A file path filters tests; it does not replace the project configuration. `sharedapi` is typechecked with the workspace but has no named test project.
+
+See [Validation Workflow in AGENTS.md](AGENTS.md#validation-workflow) for test scope, checkpoint timing, mock/async changes, and live-SAP verification requirements.
 
 For development, use the watch tasks — open the Command Palette and run `Tasks: Run Task`, then pick "watch client". They chain dependencies automatically so you don't have to rebuild the world every time you breathe on a file.
 
@@ -113,6 +134,9 @@ These will get your PR rejected instantly:
 - Prefer early returns over deep nesting
 - Keep functions short. If it scrolls, split it
 - Error messages should be helpful to the user, not to the developer. "HTTP 401" is useless. "Authentication failed — check your credentials in Connection Manager" is useful
+- Do not turn connection/authentication failures into empty results or "object not found". Preserve the cause; use fallbacks only for errors they are intended to handle
+- Keep changes cohesive and small. Aim for files under 600 lines; split by responsibility when useful, not merely to satisfy a line count
+- Use commands appropriate to the actual shell, especially on Windows. Do not assume Bash quoting, brace expansion, or command separators work everywhere
 
 ### Commands
 
@@ -120,6 +144,8 @@ These will get your PR rejected instantly:
 - Do NOT put "ABAP FS:" in the command title itself — the category handles that. Title should just be `"Do Something"`
 
 ### Language Model Tools
+
+Follow [LM Tools in AGENTS.md](AGENTS.md#lm-tools) for the required directory, central registration, mandatory invocation guard, connection-ID normalization, validation, and action-specific preparation messages.
 
 - When adding a new LM tool, decide whether it should also be available via the MCP server. If yes, add the `abap-fs` tag to the tool registration
 - Tools that only make sense inside VS Code (UI interactions, editor state) can skip MCP. Tools that query data or perform actions should generally be exposed

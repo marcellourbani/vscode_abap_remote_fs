@@ -16,7 +16,7 @@ vi.mock("vscode", () => ({
 }))
 
 vi.mock("../../adt/conections", () => ({
-  getClient: vi.fn(),
+  getOrCreateClient: vi.fn(),
   abapUri: vi.fn()
 }))
 vi.mock("../telemetry", () => ({ logTelemetry: vi.fn() }))
@@ -35,7 +35,7 @@ vi.mock("./toolGuard", () => ({
   })
 }))
 import { ManageTransportRequestsTool } from "./transportTool"
-import { getClient } from "../../adt/conections"
+import { getOrCreateClient } from "../../adt/conections"
 import { logTelemetry } from "../telemetry"
 import { funWindow as window } from "../funMessenger"
 import * as __$mock_views_transports from "../../views/transports"
@@ -60,7 +60,7 @@ describe("ManageTransportRequestsTool", () => {
   beforeEach(() => {
     tool = new ManageTransportRequestsTool()
     vi.clearAllMocks()
-    ;(getClient as Mock).mockReturnValue(mockClient)
+    ;(getOrCreateClient as Mock).mockResolvedValue(mockClient)
     ;(window as any).activeTextEditor = undefined
   })
 
@@ -146,7 +146,7 @@ describe("ManageTransportRequestsTool", () => {
       await tool
         .invoke(makeOptions({ action: "get_user_transports", connectionId: "DEV100" }), mockToken)
         .catch(() => {})
-      expect(getClient).toHaveBeenCalledWith("dev100")
+      expect(getOrCreateClient).toHaveBeenCalledWith("dev100")
     })
 
     it("throws when no connectionId and no active ABAP editor", async () => {
@@ -157,7 +157,7 @@ describe("ManageTransportRequestsTool", () => {
     })
 
     it("wraps client errors", async () => {
-      ;(getClient as Mock).mockImplementation(function () {
+      ;(getOrCreateClient as Mock).mockImplementation(function () {
         throw new Error("transport service error")
       })
       await expect(
@@ -892,7 +892,7 @@ describe("ManageTransportRequestsTool", () => {
 
       await tool.invoke(makeOptions({ action: "get_user_transports" }), mockToken)
 
-      expect(getClient).toHaveBeenCalledWith("dev200")
+      expect(getOrCreateClient).toHaveBeenCalledWith("dev200")
     })
   })
 })

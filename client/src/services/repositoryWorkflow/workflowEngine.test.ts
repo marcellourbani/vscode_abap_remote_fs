@@ -44,7 +44,7 @@ vi.mock("../../config", () => ({
 }))
 
 vi.mock("../../adt/conections", () => ({
-  getClient: vi.fn(() => ({ runQuery: mocks.runQuery }))
+  getOrCreateClient: vi.fn(async () => ({ runQuery: mocks.runQuery }))
 }))
 
 vi.mock("./snapshotService", () => ({

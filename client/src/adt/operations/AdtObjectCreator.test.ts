@@ -38,12 +38,12 @@ vi.mock("./AdtObjectFinder", () => ({
 }))
 
 vi.mock("../conections", () => ({
-  getClient: vi.fn().mockReturnValue({
+  getOrCreateClient: vi.fn().mockReturnValue({
     username: "TESTUSER",
     validateNewObject: vi.fn().mockResolvedValue(true),
     createObject: vi.fn()
   }),
-  getRoot: vi.fn().mockReturnValue({ getNode: vi.fn() })
+  getOrCreateRoot: vi.fn().mockReturnValue({ getNode: vi.fn() })
 }))
 
 vi.mock("abapfs", () => ({
@@ -180,12 +180,12 @@ describe("AdtObjectCreator", () => {
   })
 
   it("getObjectTypes loads types from client", async () => {
-    const { getClient } = __$mock_conections
-    const { getRoot } = __$mock_conections
-    ;(getClient as Mock).mockReturnValue({
+    const { getOrCreateClient } = __$mock_conections
+    const { getOrCreateRoot } = __$mock_conections
+    ;(getOrCreateClient as Mock).mockReturnValue({
       loadTypes: vi.fn().mockResolvedValue([{ OBJECT_TYPE: "PROG/P", PARENT_OBJECT_TYPE: "" }])
     })
-    ;(getRoot as Mock).mockReturnValue({
+    ;(getOrCreateRoot as Mock).mockReturnValue({
       getNode: vi.fn().mockReturnValue(null)
     })
     const { Uri } = __$mock_vscode
@@ -198,14 +198,14 @@ describe("AdtObjectCreator", () => {
     // Regression: abap-adt-api hardcodes adtcore:masterLanguage="EN" when the
     // create options carry no language. We must forward the connection language.
     const createObject = vi.fn().mockResolvedValue(undefined)
-    const { getClient, getRoot } = __$mock_conections
-    ;(getClient as Mock).mockReturnValue({
+    const { getOrCreateClient, getOrCreateRoot } = __$mock_conections
+    ;(getOrCreateClient as Mock).mockReturnValue({
       username: "TESTUSER",
       language: "DE",
       validateNewObject: vi.fn().mockResolvedValue(true),
       createObject
     })
-    ;(getRoot as Mock).mockReturnValue({
+    ;(getOrCreateRoot as Mock).mockReturnValue({
       getNode: vi.fn().mockReturnValue(null),
       getNodePath: vi.fn().mockReturnValue([]),
       service: {}
@@ -250,9 +250,9 @@ describe("AdtObjectCreator", () => {
     // With empty hierarchy, selectObjectType is called - mock it to return undefined (cancelled)
     const { funWindow } = __$mock_services_funMessenger
     ;(funWindow.showQuickPick as Mock).mockResolvedValue(undefined)
-    // getRoot returns a root that getNodePath returns [] for
-    const { getRoot } = __$mock_conections
-    ;(getRoot as Mock).mockReturnValue({
+    // getOrCreateRoot returns a root that getNodePath returns [] for
+    const { getOrCreateRoot } = __$mock_conections
+    ;(getOrCreateRoot as Mock).mockReturnValue({
       getNode: vi.fn().mockReturnValue(null),
       getNodePath: vi.fn().mockReturnValue([])
     })

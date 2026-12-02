@@ -1,12 +1,12 @@
 import { type SystemUser } from "abap-adt-api"
 import { funWindow as window } from "../services/funMessenger"
-import { getClient } from "../adt/conections"
+import { getOrCreateClient } from "../adt/conections"
 
 export async function pickUser(
   connId: string,
   placeHolder = "Select user"
 ): Promise<SystemUser | undefined> {
-  const users = (await getClient(connId).systemUsers()).map(u => ({
+  const users = (await (await getOrCreateClient(connId)).systemUsers()).map(u => ({
     label: u.title,
     description: u.id,
     payload: u

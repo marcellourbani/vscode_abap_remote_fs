@@ -9,7 +9,7 @@ vi.mock("vscode", () => ({
 }))
 
 vi.mock("../../adt/conections", () => ({
-  getClient: vi.fn()
+  getOrCreateClient: vi.fn()
 }))
 
 vi.mock("../../adt/operations/AdtObjectFinder", () => ({
@@ -30,14 +30,14 @@ vi.mock("../../adt/atcVariants", () => ({
   listAtcVariants: vi.fn()
 }))
 
-import { getClient } from "../../adt/conections"
+import { getOrCreateClient } from "../../adt/conections"
 import { findAbapObject } from "../../adt/operations/AdtObjectFinder"
 import { RemoteManager } from "../../config"
 import { extractPragmas } from "./functions"
 import { listAtcVariants } from "../../adt/atcVariants"
 import type { MockedFunction } from "vitest"
 
-const mockGetClient = getClient as MockedFunction<typeof getClient>
+const mockGetClient = getOrCreateClient as MockedFunction<typeof getOrCreateClient>
 const mockFindAbapObject = findAbapObject as MockedFunction<typeof findAbapObject>
 const mockRemoteManager = RemoteManager.get as MockedFunction<typeof RemoteManager.get>
 const mockExtractPragmas = extractPragmas as MockedFunction<typeof extractPragmas>
@@ -280,7 +280,7 @@ describe("findingPragmas", () => {
         request: vi.fn().mockResolvedValue({ body: "<html>pragma content</html>" })
       }
     }
-    mockGetClient.mockReturnValue(mockClient as any)
+    mockGetClient.mockResolvedValue(mockClient as any)
 
     const mockFinding = {
       link: { href: "/sap/bc/adt/atc/issues/docs/1" }
@@ -301,7 +301,7 @@ describe("findingPragmas", () => {
         request: vi.fn().mockResolvedValue({ body: "<html>no pragma</html>" })
       }
     }
-    mockGetClient.mockReturnValue(mockClient as any)
+    mockGetClient.mockResolvedValue(mockClient as any)
 
     const result = await findingPragmas("conn", { link: { href: "/doc" } } as any)
     expect(result).toEqual([])

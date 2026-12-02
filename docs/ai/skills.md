@@ -72,3 +72,5 @@ Teaches Copilot to create `.sapwb` files — VS Code notebooks combining ABAP SQ
 ## Skill settings
 
 Skill availability is stored at user level in `abapfs.skills.enabledSkills`. A missing skill entry means enabled; the panel writes `false` for skills that you untick. The setting affects general ABAP FS skills only. Testing skills continue to use the SAP Testing feature gate and are not listed in the general skills panel.
+
+The same setting applies to AI tools connected through the [MCP server](../mcp-server.md#skills): a skill you untick is hidden from them too.

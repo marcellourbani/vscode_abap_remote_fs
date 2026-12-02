@@ -95,9 +95,8 @@ vi.mock("../scm/abapGit", () => ({
 }))
 
 vi.mock("../adt/conections", () => ({
-  getClient: vi.fn(),
-  ADTSCHEME: "adt",
-  getOrCreateClient: vi.fn()
+  getOrCreateClient: vi.fn(),
+  ADTSCHEME: "adt"
 }))
 
 vi.mock("../adt/operations/AdtObjectFinder", () => ({

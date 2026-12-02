@@ -10,7 +10,7 @@ import * as vscode from "vscode"
 import { diffArrays } from "diff"
 import { type Revision } from "abap-adt-api"
 import { AbapRevisionService } from "../scm/abaprevisions/abaprevisionservice"
-import { abapUri, getClient, ADTSCHEME } from "../adt/conections"
+import { abapUri, getOrCreateClient, ADTSCHEME } from "../adt/conections"
 import { setContext } from "../context"
 import { log } from "../lib"
 import { logTelemetry } from "../services/telemetry"
@@ -883,7 +883,7 @@ function rerenderVisibleBlameEditors() {
 }
 
 async function fetchRevisionSources(
-  client: ReturnType<typeof getClient>,
+  client: Awaited<ReturnType<typeof getOrCreateClient>>,
   revisions: Revision[],
   progress: vscode.Progress<{ message?: string; increment?: number }>,
   token: vscode.CancellationToken
@@ -1002,7 +1002,7 @@ export async function showBlame() {
         }
 
         // Fetch source for each version in small parallel batches.
-        const client = getClient(connId)
+        const client = await getOrCreateClient(connId)
         const sources = await fetchRevisionSources(client, revisions, progress, token)
 
         if (token.isCancellationRequested || sources == null) return

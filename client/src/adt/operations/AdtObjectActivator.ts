@@ -1,5 +1,4 @@
 import type {
-  ADTClient,
   ActivationResult,
   InactiveObject,
   InactiveObjectElement,
@@ -9,9 +8,10 @@ import type {
 import { Uri, EventEmitter, workspace } from "vscode"
 import { type AbapObject } from "abapobject"
 import { isAbapFile, isAbapStat } from "abapfs"
-import { ADTSCHEME, getClient, getRoot } from "../conections"
+import { ADTSCHEME, getOrCreateClient, getOrCreateRoot, getRoot } from "../conections"
 import { IncludeProvider, IncludeService } from "../includes"
 import { caughtToString, createMutex } from "../../lib"
+import { formatKey } from "../../config"
 import {
   activateReferences,
   inactiveObjectRecords,
@@ -33,6 +33,16 @@ import {
   sameAdtUri,
   uniqueRecords
 } from "./activation/relatedInactive"
+import { sameSource } from "../../services/inactiveSourceVerification"
+import {
+  sourceDiffers,
+  unlistedChangedMethods,
+  relistMethods,
+  listedAmong,
+  sourceMismatchSummary,
+  stillInactiveSummary
+} from "./activation/editorVerification"
+import { notRelistedSummary, unlistedMethodsSummary } from "./activation/unlistedMethods"
 
 export interface ActivationEvent {
   connectionId: string
@@ -101,15 +111,17 @@ export class AdtObjectActivator {
   private emitter = new EventEmitter<ActivationEvent>()
   private mutex = createMutex()
 
-  constructor(
-    private client: ADTClient,
-    private connectionId: string
-  ) {}
+  constructor(private connectionId: string) {}
+
+  private client() {
+    return getOrCreateClient(this.connectionId, false)
+  }
 
   public static get(connId: string) {
+    connId = formatKey(connId)
     const instance = this.instances.get(connId)
     if (instance) return instance
-    const newinstance = new AdtObjectActivator(getClient(connId, false), connId)
+    const newinstance = new AdtObjectActivator(connId)
     this.instances.set(connId, newinstance)
     return newinstance
   }
@@ -119,26 +131,117 @@ export class AdtObjectActivator {
   }
 
   public async getInactiveObjects(): Promise<InactiveObjectElement[]> {
-    return objectsOf(await inactiveObjectRecords(this.client))
+    return objectsOf(await inactiveObjectRecords(await this.client()))
   }
 
-  /** Activates an editor object, together with its inactive siblings or includes */
+  /**
+   * Activates an editor object, together with its inactive siblings or includes
+   * @param editorSource saved editor text, activation is refused when SAP holds a different source
+   */
   public async activate(
     object: AbapObject,
     uri: Uri,
-    interactive = true
+    interactive = true,
+    editorSource?: string
   ): Promise<ActivationOutcome> {
     try {
-      const main = await this.mainProgram(object, uri)
-      // a silent first attempt keeps tools from blocking on a dialog, the user is asked only on failure
-      let attempt = await this.attemptActivation(object, main, false)
-      if (!attempt.cancelled && !attempt.result.success)
-        attempt = await this.attemptActivation(object, main, interactive)
+      await this.client()
+      const verify = workspace
+        .getConfiguration("abapfs")
+        .get<boolean>("activation.experimentalVerification", false)
+      // Keep the normal activation path independent of every experimental check and write.
+      if (!verify) {
+        const main = await this.mainProgram(object, uri)
+        return await this.activateOnce(object, uri, main, interactive, false)
+      }
+      return await this.activateVerified(object, uri, interactive, editorSource)
+    } catch (error) {
+      return { ok: false, summary: describeActivationError(error, "Activation") }
+    }
+  }
 
-      if (attempt.cancelled) return { ok: false, cancelled: true, summary: CANCELLED }
-      if (!attempt.result.success) return summarizeActivationFailure(attempt.result, object.name)
+  /** Called only after explicit opt-in; normal activation never enters recovery. */
+  private async activateVerified(
+    object: AbapObject,
+    uri: Uri,
+    interactive: boolean,
+    editorSource?: string
+  ): Promise<ActivationOutcome> {
+    if (editorSource !== undefined && (await sourceDiffers(object, editorSource)))
+      return { ok: false, summary: sourceMismatchSummary(object.name) }
+    const clas = object.lockObject
+    const check = await unlistedChangedMethods(await this.client(), object)
+    const unlisted = check?.methods || []
+    if (unlisted.length && object.techName !== "main")
+      return { ok: false, summary: unlistedMethodsSummary(clas.name, unlisted) }
 
+    const main = await this.mainProgram(object, uri)
+    const outcome = await this.activateOnce(
+      object,
+      uri,
+      main,
+      interactive,
+      true,
+      !unlisted.length,
+      !unlisted.length
+    )
+    if (!outcome.ok || !check || !unlisted.length) return outcome
+
+    // with the class source active, SAP lists a method again once its source changes
+    if (!(await relistMethods(await this.client(), clas, uri, unlisted, check.source)))
+      return { ok: false, summary: notRelistedSummary(clas.name, unlisted) }
+    const relisted = await this.activateOnce(object, uri, main, false, true, false, false)
+    if (!relisted.ok) return relisted
+    const left = await listedAmong(await this.client(), clas, unlisted)
+    if (left.length) return { ok: false, summary: notRelistedSummary(clas.name, left) }
+    const client = await this.client()
+    const active = await client.statelessClone.getObjectSource(`${clas.path}/source/main`, {
+      version: "active"
+    })
+    if (!sameSource(active, check.source))
+      return { ok: false, summary: sourceMismatchSummary(clas.name) }
+    this.emitter.fire({
+      connectionId: this.connectionId,
+      objects: [objectReference(clas)],
+      object,
+      uri,
+      mainProg: main?.["adtcore:uri"]
+    })
+    logActivation(`${clas.name}: listed and activated ${unlisted.join(", ")}`)
+    return relisted
+  }
+
+  private async activateOnce(
+    object: AbapObject,
+    uri: Uri,
+    main: MainInclude | undefined,
+    interactive: boolean,
+    verify: boolean,
+    notify = true,
+    checkInactive = true
+  ): Promise<ActivationOutcome> {
+    // a silent first attempt keeps tools from blocking on a dialog, the user is asked only on failure
+    let attempt = await this.attemptActivation(object, main, false)
+    if (!attempt.cancelled && !attempt.result.success)
+      attempt = await this.attemptActivation(object, main, interactive)
+
+    if (attempt.cancelled) return { ok: false, cancelled: true, summary: CANCELLED }
+    if (!attempt.result.success) return summarizeActivationFailure(attempt.result, object.name)
+
+    if (verify && checkInactive) {
+      const stillInactive = await this.inactiveAfterActivation(attempt.activated)
+      if (stillInactive.some(item => sameAdtUri(item["adtcore:uri"], object.lockObject.path))) {
+        logActivation(`${object.lockObject.name} is still inactive after a successful activation`)
+        return { ok: false, summary: stillInactiveSummary(object.lockObject.name) }
+      }
+      // Refresh the UI/cache too, but its structure request is best effort. The inactive list
+      // above is the authoritative activation check because newly activated classes can reject
+      // a follow-up OBJECT/OBJECTCLASS structure request.
       await this.refreshActivated(attempt.activated, object.lockObject)
+    } else {
+      await this.refreshActivated(attempt.activated, object.lockObject)
+    }
+    if (notify)
       this.emitter.fire({
         connectionId: this.connectionId,
         objects: attempt.activated,
@@ -146,9 +249,19 @@ export class AdtObjectActivator {
         uri,
         mainProg: main?.["adtcore:uri"]
       })
-      return { ok: true }
+    return { ok: true }
+  }
+
+  private async inactiveAfterActivation(objects: InactiveObject[]) {
+    try {
+      const remaining = objectsOf(await inactiveObjectRecords(await this.client()))
+      return remaining.filter(item =>
+        objects.some(object => sameAdtUri(object["adtcore:uri"], item["adtcore:uri"]))
+      )
     } catch (error) {
-      return { ok: false, summary: describeActivationError(error, "Activation") }
+      throw new Error(
+        `Could not verify the active state after activation: ${caughtToString(error)}`
+      )
     }
   }
 
@@ -178,7 +291,7 @@ export class AdtObjectActivator {
     })
 
     try {
-      const records = await inactiveObjectRecords(this.client)
+      const records = await inactiveObjectRecords(await this.client())
       const inactive = objectsOf(records)
       availableCount = inactive.length
 
@@ -204,7 +317,7 @@ export class AdtObjectActivator {
       }
 
       const result = await this.send(selectedObjects)
-      const remaining = await inactiveObjectRecords(this.client)
+      const remaining = await inactiveObjectRecords(await this.client())
       const stillInactive = among(objectsOf(remaining), selectedObjects)
       const activated = selectedObjects.filter(
         object =>
@@ -263,8 +376,8 @@ export class AdtObjectActivator {
     const related = await this.relatedInactive(object, main, records)
     if (related.length > 1) return this.activateRecords(related, interactive)
 
-    const result = await this.exclusive(() =>
-      this.client.activate(lockObject.name, lockObject.path, main?.["adtcore:uri"], true)
+    const result = await this.exclusive(async () =>
+      (await this.client()).activate(lockObject.name, lockObject.path, main?.["adtcore:uri"], true)
     )
     if (result.success) return { result, activated: [objectReference(lockObject)] }
 
@@ -290,7 +403,7 @@ export class AdtObjectActivator {
   /** The by-name activation does not need the list, so a failing list request is not fatal */
   private async inactiveRecordsIfAvailable() {
     try {
-      return await inactiveObjectRecords(this.client)
+      return await inactiveObjectRecords(await this.client())
     } catch (error) {
       logActivation(`Could not read inactive objects: ${caughtToString(error)}`)
       return []
@@ -327,13 +440,9 @@ export class AdtObjectActivator {
   private async programIncludeUris(programName: string) {
     if (!programName) return []
     try {
-      const structure = await this.client.statelessClone.nodeContents(
-        "PROG/P",
-        programName,
-        undefined,
-        undefined,
-        true
-      )
+      const structure = await (
+        await this.client()
+      ).statelessClone.nodeContents("PROG/P", programName, undefined, undefined, true)
       return structure.nodes
         .filter(node => node.OBJECT_TYPE === "PROG/I" && node.OBJECT_URI)
         .map(node => node.OBJECT_URI)
@@ -354,7 +463,7 @@ export class AdtObjectActivator {
     const objectUri = object["adtcore:uri"]
     if (object["adtcore:type"] !== "PROG/I") return
     try {
-      const node = await getRoot(this.connectionId).findByAdtUri(objectUri)
+      const node = await (await getOrCreateRoot(this.connectionId)).findByAdtUri(objectUri)
       if (!node || !isAbapFile(node.file)) return
       const uri = Uri.from({ scheme: ADTSCHEME, authority: this.connectionId, path: node.path })
       return (await this.mainProgram(node.file.object, uri))?.["adtcore:uri"]
@@ -395,11 +504,11 @@ export class AdtObjectActivator {
    */
   private async send(objects: InactiveObject[]): Promise<ActivationResult> {
     if (objects.every(object => object["adtcore:parentUri"]))
-      return this.exclusive(() => this.client.activate(objects))
+      return this.exclusive(async () => (await this.client()).activate(objects))
     const mains = await this.includeMainUris(objects)
     const activate = (useContext: (mainUri: string) => boolean) =>
-      this.exclusive(() =>
-        activateReferences(this.client, this.references(objects, mains, useContext))
+      this.exclusive(async () =>
+        activateReferences(await this.client(), this.references(objects, mains, useContext))
       )
     const inBatch = (mainUri: string) =>
       objects.some(object => sameAdtUri(object["adtcore:uri"], mainUri))
@@ -459,7 +568,7 @@ export class AdtObjectActivator {
   private async knownMainProgram(object: InactiveObject): Promise<MainInclude | undefined> {
     const objectUri = object["adtcore:uri"]
     try {
-      const node = await getRoot(this.connectionId).findByAdtUri(objectUri)
+      const node = await (await getOrCreateRoot(this.connectionId)).findByAdtUri(objectUri)
       if (!node || !isAbapFile(node.file)) return
       const service = IncludeService.get(this.connectionId)
       const current = service.current(node.path)
@@ -471,8 +580,15 @@ export class AdtObjectActivator {
     }
   }
 
-  /** Drops cached inactive structures, so the activate button and decorations update */
-  private async refreshActivated(objects: InactiveObject[], editorObject?: AbapObject) {
+  /**
+   * Drops cached inactive structures, so the activate button and decorations update
+   * @returns the reloaded objects SAP still reports as inactive
+   */
+  private async refreshActivated(
+    objects: InactiveObject[],
+    editorObject?: AbapObject,
+    strict = false
+  ) {
     const targets = new Set<AbapObject>(editorObject ? [editorObject] : [])
     try {
       const root = getRoot(this.connectionId)
@@ -494,16 +610,25 @@ export class AdtObjectActivator {
     } catch (error) {
       logActivation(`Could not refresh activated objects: ${caughtToString(error)}`)
     }
-    await Promise.all([...targets].map(target => this.reloadStructure(target)))
+    const reloaded = [...targets]
+    const inactive = await Promise.all(reloaded.map(target => this.reloadStructure(target, strict)))
+    return reloaded.filter((_, index) => inactive[index])
   }
 
-  private async reloadStructure(object: AbapObject) {
+  /** @returns true when a successful reload still finds the object inactive */
+  private async reloadStructure(object: AbapObject, strict = false) {
     try {
       await object.loadStructure(true)
       // loadStructure shares a request started before the activation, that one is stale
       if (isInactiveStructure(object)) await object.loadStructure(true)
+      return isInactiveStructure(object)
     } catch (error) {
       logActivation(`Could not reload ${object.name} after activation: ${caughtToString(error)}`)
+      if (strict)
+        throw new Error(
+          `SAP accepted activation, but the active state of ${object.name} could not be verified. Review its state before retrying.`
+        )
+      return false
     }
   }
 }

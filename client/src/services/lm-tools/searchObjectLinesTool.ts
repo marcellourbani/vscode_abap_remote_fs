@@ -7,7 +7,7 @@ import * as vscode from "vscode"
 import { registerToolWithRegistry } from "./toolRegistry"
 import { funWindow as window } from "../funMessenger"
 import { getSearchService } from "../abapSearchService"
-import { abapUri, getClient } from "../../adt/conections"
+import { abapUri, getOrCreateClient } from "../../adt/conections"
 import { logTelemetry } from "../telemetry"
 import {
   getOptimalObjectURI,
@@ -50,7 +50,7 @@ async function getCompleteTableStructure(
   objectUri: string
 ): Promise<string> {
   try {
-    const client = getClient(connectionId)
+    const client = await getOrCreateClient(connectionId)
 
     const mainTableURI = getOptimalObjectURI("TABL/TA", objectUri)
     let mainStructure = ""
@@ -235,7 +235,7 @@ export class SearchABAPObjectLinesTool implements vscode.LanguageModelTool<ISear
             objectInfo.type === "TTYP"
           ) {
             try {
-              const client = getClient(actualConnectionId)
+              const client = await getOrCreateClient(actualConnectionId)
 
               let completeStructure = ""
 
@@ -296,7 +296,7 @@ export class SearchABAPObjectLinesTool implements vscode.LanguageModelTool<ISear
             }
           }
 
-          const client = getClient(actualConnectionId)
+          const client = await getOrCreateClient(actualConnectionId)
 
           let sourceContent = ""
           let uriUsed = ""

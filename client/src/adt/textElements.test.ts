@@ -2,6 +2,7 @@ vi.mock("vscode", () => ({}))
 vi.mock("../lib", () => ({ log: vi.fn() }))
 vi.mock("./AdtTransports", () => ({ selectTransport: vi.fn() }))
 vi.mock("abap-adt-api", () => ({
+  session_types: { stateful: "stateful", stateless: "stateless" },
   ADTClient: {
     textElementsUrl: (objectType: string, objectName: string) => {
       const normalized = objectName.replace(/∕/g, "/")
@@ -376,6 +377,40 @@ describe("updateTextElementsWithTransport", () => {
     expect(client.activate).toHaveBeenCalledWith("ZREPORT", url)
     expect(selectTransport).not.toHaveBeenCalled()
   })
+
+  it.each(["stateless", "stateful"])("restores %s mode after a stateful write", async mode => {
+    const client = makeWriteClient()
+    client.stateful = mode
+    for (const operation of ["lock", "setTextElements", "unLock", "activate"]) {
+      const implementation = client[operation].getMockImplementation()!
+      client[operation].mockImplementation(async (...args: unknown[]) => {
+        expect(client.stateful).toBe("stateful")
+        return implementation(...args)
+      })
+    }
+
+    await updateTextElementsWithTransport(client, "ZREPORT", [{ id: "001", text: "Hello" }])
+
+    expect(client.stateful).toBe(mode)
+  })
+
+  it.each(["lock", "setTextElements", "activate"])(
+    "restores the previous mode when %s fails, after any unlock cleanup",
+    async operation => {
+      const client = makeWriteClient()
+      client.stateful = "stateless"
+      client[operation].mockRejectedValue(new Error("Write failed"))
+      client.unLock.mockImplementation(async () => {
+        expect(client.stateful).toBe("stateful")
+      })
+
+      await expect(
+        updateTextElementsWithTransport(client, "ZREPORT", [{ id: "001", text: "Hello" }])
+      ).rejects.toThrow("Write failed")
+
+      expect(client.stateful).toBe("stateless")
+    }
+  )
 
   it("writes selection texts without adding a symbol maxLength", async () => {
     const client = makeWriteClient()

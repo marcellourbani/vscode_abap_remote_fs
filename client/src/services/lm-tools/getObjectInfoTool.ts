@@ -9,7 +9,7 @@ import { funWindow as window } from "../funMessenger"
 import { getSearchService } from "../abapSearchService"
 import { abapUri } from "../../adt/conections"
 import { logTelemetry } from "../telemetry"
-import { getClient } from "../../adt/conections"
+import { getOrCreateClient } from "../../adt/conections"
 import { assertToolInvocationAuthorized } from "./toolGuard"
 import {
   getOptimalObjectURI,
@@ -96,7 +96,7 @@ export class GetABAPObjectInfoTool implements vscode.LanguageModelTool<IGetABAPO
       const objectInfo = searchResults[0]
 
       // Get client for DD queries
-      const client = getClient(actualConnectionId)
+      const client = await getOrCreateClient(actualConnectionId)
 
       // Table/Structure/TableType-aware info
       if (
@@ -180,7 +180,7 @@ export class GetABAPObjectInfoTool implements vscode.LanguageModelTool<IGetABAPO
       let enhancementInfo = ""
 
       if (objectInfo.uri) {
-        const client = getClient(actualConnectionId)
+        const client = await getOrCreateClient(actualConnectionId)
 
         const optimalUri = getOptimalObjectURI(objectInfo.type, objectInfo.uri)
 

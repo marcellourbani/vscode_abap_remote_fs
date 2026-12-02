@@ -7,7 +7,7 @@ const mocks = vi.hoisted(() => ({
   fail: vi.fn(),
   getNodeAsync: vi.fn(),
   getInactiveSource: vi.fn(),
-  getClient: vi.fn(),
+  getOrCreateClient: vi.fn(),
   getOrCreateRoot: vi.fn()
 }))
 
@@ -34,7 +34,7 @@ vi.mock("abapfs", () => ({
   isAbapFile: vi.fn((value: unknown) => Boolean(value))
 }))
 vi.mock("../../adt/conections", () => ({
-  getClient: mocks.getClient,
+  getOrCreateClient: mocks.getOrCreateClient,
   getOrCreateRoot: mocks.getOrCreateRoot
 }))
 vi.mock("../transportIntentService", () => ({
@@ -98,7 +98,7 @@ describe("executeReplace transport integration", () => {
       object: { structure: {}, contentsPath: vi.fn(() => "/object/source/main") }
     })
     mocks.getOrCreateRoot.mockResolvedValue({ getNodeAsync: mocks.getNodeAsync })
-    mocks.getClient.mockReturnValue({
+    mocks.getOrCreateClient.mockResolvedValue({
       statelessClone: { getObjectSource: mocks.getInactiveSource }
     })
     mocks.getInactiveSource.mockReset().mockResolvedValue("REPORT new.\n")
@@ -274,7 +274,7 @@ describe("executeReplace transport integration", () => {
       Buffer.from("REPORT new.\n", "utf8")
     )
     expect(mocks.getOrCreateRoot).toHaveBeenCalledWith("dev100")
-    expect(mocks.getClient).toHaveBeenCalledWith("dev100")
+    expect(mocks.getOrCreateClient).toHaveBeenCalledWith("dev100")
     expect(mocks.getInactiveSource).toHaveBeenCalledWith("/object/source/main", {
       version: "inactive"
     })

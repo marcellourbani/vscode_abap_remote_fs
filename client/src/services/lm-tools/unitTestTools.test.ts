@@ -48,7 +48,7 @@ vi.mock("../../listeners", () => ({
 }))
 
 vi.mock("../../adt/conections", () => ({
-  getClient: vi.fn(),
+  getOrCreateClient: vi.fn(),
   getOrCreateRoot: vi.fn()
 }))
 vi.mock("../telemetry", () => ({ logTelemetry: vi.fn() }))

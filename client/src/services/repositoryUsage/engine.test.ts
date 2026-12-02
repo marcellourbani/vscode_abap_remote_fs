@@ -5,7 +5,7 @@ import * as path from "path"
 const notification = vi.hoisted(() => vi.fn())
 vi.mock("vscode", () => ({ window: { showInformationMessage: notification } }))
 vi.mock("../../config", () => ({ connectedRoots: vi.fn() }))
-vi.mock("../../adt/conections", () => ({ getClient: vi.fn() }))
+vi.mock("../../adt/conections", () => ({ getOrCreateClient: vi.fn() }))
 vi.mock("../abapSearchService", () => ({ getSearchService: vi.fn() }))
 vi.mock("../lm-tools/shared", () => ({ getOptimalObjectURI: vi.fn() }))
 vi.mock("./dependencyWorker", () => ({

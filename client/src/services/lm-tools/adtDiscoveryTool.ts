@@ -14,7 +14,7 @@
 import * as vscode from "vscode"
 import { registerToolWithRegistry } from "./toolRegistry"
 import { logTelemetry } from "../telemetry"
-import { getClient } from "../../adt/conections"
+import { getOrCreateClient } from "../../adt/conections"
 import { assertToolInvocationAuthorized } from "./toolGuard"
 
 // ── Interfaces (mirror abap-adt-api types) ──────────────────────
@@ -74,7 +74,7 @@ export class AdtDiscoveryTool implements vscode.LanguageModelTool<IAdtDiscoveryP
 
     logTelemetry("tool_adt_discovery_called")
 
-    const client = getClient(connId.toLowerCase())
+    const client = await getOrCreateClient(connId.toLowerCase())
 
     // ── 1. Call discovery endpoints in parallel ─────────────────
     const [discovery, coreDiscovery] = await Promise.all([

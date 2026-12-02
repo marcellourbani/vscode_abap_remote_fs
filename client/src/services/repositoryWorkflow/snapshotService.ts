@@ -3,7 +3,7 @@ import * as fs from "fs/promises"
 import * as path from "path"
 import { createHash } from "crypto"
 import { diffLines } from "diff"
-import { getClient, getOrCreateRoot } from "../../adt/conections"
+import { getOrCreateClient, getOrCreateRoot } from "../../adt/conections"
 import { log } from "../../lib/logger"
 import {
   AbapResourceDownloadService,
@@ -822,7 +822,7 @@ async function fetchClassMethodMap(snapshot: {
     )
   const objectUrl = snapshot.adtUrl.replace(/[?#].*$/, "").replace(/\/source\/main$/i, "")
   const filePath = classMainFilePath(snapshot.files)
-  const client = getClient(connectionId).statelessClone
+  const client = (await getOrCreateClient(connectionId)).statelessClone
   // The download reads the inactive source when one exists, so ranges must come from the same version
   const structure = await client.objectStructure(objectUrl)
   const version = structure.metaData["adtcore:version"] === "inactive" ? "inactive" : "active"

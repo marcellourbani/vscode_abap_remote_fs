@@ -3,7 +3,7 @@ import { createMcpAuthorizedOptions } from "./toolGuard"
 import * as vscode from "vscode"
 
 const mocks = vi.hoisted(() => ({
-  getClient: vi.fn(),
+  getOrCreateClient: vi.fn(),
   runQuery: vi.fn(),
   createOrUpdateWebview: vi.fn(),
   writeFile: vi.fn(),
@@ -21,7 +21,7 @@ vi.mock("vscode", () => ({
 }))
 vi.mock("./toolRegistry", () => ({ registerToolWithRegistry: vi.fn() }))
 vi.mock("../telemetry", () => ({ logTelemetry: vi.fn() }))
-vi.mock("../../adt/conections", () => ({ getClient: mocks.getClient }))
+vi.mock("../../adt/conections", () => ({ getOrCreateClient: mocks.getOrCreateClient }))
 vi.mock("../sapSystemInfo", () => ({ getSAPSystemInfo: mocks.getSAPSystemInfo }))
 vi.mock("../funMessenger", () => ({ funWindow: {} }))
 vi.mock("../productionSqlControl", () => ({
@@ -45,7 +45,7 @@ const token = { isCancellationRequested: false, onCancellationRequested: vi.fn()
 
 beforeEach(() => {
   vi.clearAllMocks()
-  mocks.getClient.mockReturnValue({ runQuery: mocks.runQuery })
+  mocks.getOrCreateClient.mockResolvedValue({ runQuery: mocks.runQuery })
   mocks.runQuery.mockResolvedValue({ columns: [{ name: "VALUE" }], values: [{ VALUE: "ok" }] })
 })
 
@@ -83,7 +83,7 @@ it.each([
       token
     )
   ).rejects.toThrow(error)
-  expect(mocks.getClient).not.toHaveBeenCalled()
+  expect(mocks.getOrCreateClient).not.toHaveBeenCalled()
   expect(mocks.runQuery).not.toHaveBeenCalled()
   expect(mocks.getSAPSystemInfo).not.toHaveBeenCalled()
   expect(mocks.createOrUpdateWebview).not.toHaveBeenCalled()

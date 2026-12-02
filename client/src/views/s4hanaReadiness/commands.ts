@@ -4,7 +4,7 @@
 
 import { commands, env, ProgressLocation, Uri } from "vscode"
 import { funWindow as window } from "../../services/funMessenger"
-import { getClient } from "../../adt/conections"
+import { getOrCreateClient } from "../../adt/conections"
 import { AbapFsCommands, command } from "../../commands"
 import { loadReadinessData } from "./dataFetcher"
 import { S4HItemNode, S4HRefNode, S4HRoot, s4hProvider } from "./view"
@@ -50,7 +50,7 @@ async function loadDashboard(connectionId?: string) {
       try {
         log.debug(`${LOG_PREFIX} loadDashboard: getting client for '${connectionId}'`)
         progress.report({ message: `Connecting to ${connectionId}...` })
-        const client = getClient(connectionId!)
+        const client = await getOrCreateClient(connectionId!)
         log.debug(`${LOG_PREFIX} loadDashboard: calling loadReadinessData`)
         const onProgress = (msg: string) => progress.report({ message: msg })
         const data = await loadReadinessData(client, onProgress)
@@ -84,7 +84,7 @@ async function openObject(node?: S4HRefNode) {
     await window.withProgress(
       { location: ProgressLocation.Notification, title: `Opening ${node.ref.objName}...` },
       async () => {
-        const client = getClient(node.connectionId)
+        const client = await getOrCreateClient(node.connectionId)
         const results = await client.searchObject(node.ref.objName, node.ref.objType, 1)
         log.debug(`${LOG_PREFIX} openObject: search returned ${results.length} results`)
         if (!results.length) {
@@ -114,7 +114,7 @@ async function runAtcOnObject(node?: S4HRefNode) {
     await window.withProgress(
       { location: ProgressLocation.Notification, title: `Running ATC on ${node.ref.objName}...` },
       async progress => {
-        const client = getClient(node.connectionId)
+        const client = await getOrCreateClient(node.connectionId)
         const results = await client.searchObject(node.ref.objName, node.ref.objType, 1)
         log.debug(`${LOG_PREFIX} runAtcOnObject: search returned ${results.length} results`)
         if (!results.length) {

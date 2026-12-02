@@ -12,7 +12,7 @@ import {
   type TestRun,
   Range
 } from "vscode"
-import { getClient, getRoot, uriRoot } from "../conections"
+import { getOrCreateClient, getOrCreateRoot } from "../conections"
 import { IncludeService } from "../includes"
 import { isAbapFile, isAbapStat, isFolder } from "abapfs"
 import {
@@ -88,13 +88,14 @@ const cleanUT = (o: UnitTarget) => ({
 })
 
 const getObject = async (uri: Uri) => {
+  const root = await getOrCreateRoot(uri.authority)
   const incl = IncludeService.get(uri.authority).current(uri.path)
   if (incl) {
-    const mo = await getRoot(uri.authority).findByAdtUri(incl["adtcore:uri"], true)
+    const mo = await root.findByAdtUri(incl["adtcore:uri"], true)
     const file = mo?.file
     if (isAbapFile(file)) return file.object
   }
-  const nodepath = uriRoot(uri).getNodePath(uri.path)
+  const nodepath = root.getNodePath(uri.path)
   const last = nodepath[0]
   if (!last || !isAbapStat(last?.file)) throw new Error("Failed to retrieve object for test path")
   const obj = last.file.object
@@ -174,7 +175,7 @@ const setObjectResult = (
 
 const runUnitUrl = async (connId: string, path: string): Promise<UtClass[]> => {
   const uriMaps = new Map<string, { srcUrl: Uri; range?: Range }>()
-  const client = getClient(connId)
+  const client = await getOrCreateClient(connId)
   const rawClasses = await client.unitTestRun(path)
   for (const c of rawClasses) {
     const source = await client.getObjectSource(unitUri(c))

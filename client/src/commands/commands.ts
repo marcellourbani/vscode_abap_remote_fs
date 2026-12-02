@@ -49,7 +49,7 @@ import { showAbapDoc } from "../views/help"
 import { showQuery } from "../views/query/query"
 import {
   ADTSCHEME,
-  getClient,
+  getOrCreateClient,
   getRoot,
   uriRoot,
   getOrCreateRoot,
@@ -133,7 +133,7 @@ export function openObject(connId: string, uri: string, objectType?: string) {
   return window.withProgress(
     { location: ProgressLocation.Notification, title: "Opening..." },
     async () => {
-      const root = getRoot(connId)
+      const root = await getOrCreateRoot(connId)
       let result = await root.findByAdtUri(uri, true)
 
       // If not found, try refreshing the workspace (for newly created objects)
@@ -209,7 +209,7 @@ export class AdtCommands {
   private static async extractMethod(url: string, range: Range) {
     logTelemetry("command_extract_method_called")
     const uri = Uri.parse(url)
-    const client = getClient(uri.authority)
+    const client = await getOrCreateClient(uri.authority)
     const root = getRoot(uri.authority)
     const file = await root.getNodeAsync(uri.path)
     if (isAbapFile(file)) {
@@ -416,7 +416,7 @@ export class AdtCommands {
           await saveBeforeActivation(documents, report)
 
           report("Activating object...")
-          const activation = await activator.activate(obj, uri)
+          const activation = await activator.activate(obj, uri, true, documents[0]?.getText())
           if (activation.ok && editor === window.activeTextEditor) {
             await workspace.fs.stat(uri)
             await showHideActivate(editor)
@@ -512,10 +512,11 @@ export class AdtCommands {
     try {
       const uri = currentUri()
       if (!uri) return
-      const client = getClient(uri.authority)
+      const client = await getOrCreateClient(uri.authority)
       const fsRoot = await pickAdtRoot(uri)
       if (!fsRoot) return
-      const file = uriRoot(fsRoot.uri).getNode(uri.path)
+      const root = await getOrCreateRoot(fsRoot.uri.authority)
+      const file = await root.getNodeAsync(uri.path)
       const clas = isAbapFile(file) && isAbapClassInclude(file.object) && file.object.parent
       if (clas) {
         const text = await client.runClass(clas.name)
@@ -717,7 +718,7 @@ export class AdtCommands {
       const transportPicker = additionalOptions?.transportRequest
         ? async (objContentPath: string, devclass: string, transportLayer: string) => {
             const sel = await pickTransportProgrammatically(
-              getClient(connId),
+              await getOrCreateClient(connId),
               additionalOptions.transportRequest!,
               objContentPath,
               devclass,
@@ -834,7 +835,8 @@ export class AdtCommands {
       const fsRoot = await pickAdtRoot(uri)
       if (!fsRoot) return
       logTelemetry("command_sap_gui_called", { connectionId: fsRoot.uri.authority })
-      const file = uriRoot(fsRoot.uri).getNode(uri.path)
+      const root = await getOrCreateRoot(fsRoot.uri.authority)
+      const file = await root.getNodeAsync(uri.path)
       if (!isAbapStat(file)) return
 
       await AdtCommands.autoStartDebuggerIfNeeded(fsRoot.uri.authority)
@@ -862,7 +864,8 @@ export class AdtCommands {
       if (!fsRoot) return
       logTelemetry("command_sap_gui_embedded_called", { connectionId: fsRoot.uri.authority })
 
-      const file = uriRoot(fsRoot.uri).getNode(uri.path)
+      const root = await getOrCreateRoot(fsRoot.uri.authority)
+      const file = await root.getNodeAsync(uri.path)
       if (!isAbapStat(file)) {
         window.showErrorMessage("Current file is not an ABAP object")
         return
@@ -893,7 +896,7 @@ export class AdtCommands {
         return
       }
 
-      const client = getClient(connectionId)
+      const client = await getOrCreateClient(connectionId)
 
       // 2. Search for transaction code with QuickPick that allows Enter
       const quickPick = window.createQuickPick()
@@ -1000,7 +1003,8 @@ export class AdtCommands {
       const fsRoot = await pickAdtRoot(uri)
       if (!fsRoot) return
       logTelemetry("command_sap_gui_browser_called", { connectionId: fsRoot.uri.authority })
-      const file = uriRoot(fsRoot.uri).getNode(uri.path)
+      const root = await getOrCreateRoot(fsRoot.uri.authority)
+      const file = await root.getNodeAsync(uri.path)
       if (!isAbapStat(file)) return
 
       await AdtCommands.autoStartDebuggerIfNeeded(fsRoot.uri.authority)
@@ -1065,7 +1069,7 @@ export class AdtCommands {
       const useDefault = "$(check) Use Default"
       let variantItems: { label: string; description?: string; value: string }[] = []
       try {
-        const client = getClient(state.uri.authority)
+        const client = await getOrCreateClient(state.uri.authority)
         const variants = await listAtcVariants(client)
         variantItems = variants.map(v => ({
           label: v.name,
@@ -1183,7 +1187,7 @@ export class AdtCommands {
 
           try {
             let created
-            const client = getClient(uri.authority)
+            const client = await getOrCreateClient(uri.authority)
 
             progress.report({ message: "Selecting transport..." })
             const transport = await selectTransport(obj.contentsPath(), "", client, true)

@@ -1,4 +1,5 @@
 vi.mock("vscode", () => ({}))
+vi.mock("../../config", () => ({ formatKey: (key: string) => key.toLowerCase() }))
 vi.mock("abapfs", () => ({
   isAbapFile: vi.fn(),
   isAbapStat: vi.fn()
@@ -10,12 +11,13 @@ vi.mock("../../lib", () => ({
   log: vi.fn()
 }))
 vi.mock("../conections", () => ({
-  getRoot: vi.fn()
+  getRoot: vi.fn(),
+  getOrCreateRoot: vi.fn()
 }))
 vi.mock("abapobject", () => ({ PACKAGE: "DEVC/K" }))
 
 import { IncludeService } from "./service"
-import { getRoot } from "../conections"
+import { getRoot, getOrCreateRoot } from "../conections"
 import { isAbapFile, isAbapStat } from "abapfs"
 import * as __$mock_lib from "../../lib"
 import type { Mock } from "vitest"
@@ -23,8 +25,7 @@ import type { Mock } from "vitest"
 const mockIsAbapFile = isAbapFile as unknown as Mock
 const mockIsAbapStat = isAbapStat as unknown as Mock
 
-// The static get() uses a cache that calls the constructor with getRoot(connId).
-// We need to set up getRoot to return a mock Root.
+// Root inspection stays synchronous; SAP candidates initialize the current root lazily.
 const mockRoot = {
   getNode: vi.fn(),
   getNodeAsync: vi.fn(),
@@ -37,6 +38,7 @@ describe("IncludeService", () => {
   beforeEach(() => {
     vi.clearAllMocks()
     ;(getRoot as Mock).mockReturnValue(mockRoot)
+    ;(getOrCreateRoot as Mock).mockResolvedValue(mockRoot)
   })
 
   describe("static get", () => {
@@ -49,9 +51,10 @@ describe("IncludeService", () => {
       expect(result).toBeDefined()
     })
 
-    it("calls getRoot with connId", () => {
-      IncludeService.get("test123")
-      expect(getRoot).toHaveBeenCalledWith("test123")
+    it("does not acquire a root for pure cache access", () => {
+      IncludeService.get("test123").current("/include")
+      expect(getRoot).not.toHaveBeenCalled()
+      expect(getOrCreateRoot).not.toHaveBeenCalled()
     })
   })
 

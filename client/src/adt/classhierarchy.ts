@@ -12,8 +12,8 @@ import {
   ProgressLocation
 } from "vscode"
 import { asyncCache, cache } from "../lib"
-import { ADTClient } from "abap-adt-api"
-import { getClient, ADTSCHEME } from "./conections"
+import { formatKey } from "../config"
+import { getOrCreateClient, ADTSCHEME } from "./conections"
 import { findAbapObject } from "./operations/AdtObjectFinder"
 import { funWindow as window } from "../services/funMessenger"
 
@@ -46,7 +46,7 @@ interface ClassRelative extends QuickPickItem {
   type: string
   uri: string
 }
-function hierCache(client: ADTClient) {
+function hierCache(connId: string) {
   const lastSeen = new Map<string, Hit>()
   const bodies = new Map<string, string>()
 
@@ -55,6 +55,7 @@ function hierCache(client: ADTClient) {
     if (!hit) return
     const body = bodies.get(hit.url)
     if (!body) return
+    const client = await getOrCreateClient(connId)
     const hier = await client.typeHierarchy(
       hit.url,
       body,
@@ -115,7 +116,7 @@ export class ClassHierarchyLensProvider implements CodeLensProvider {
     if (!this.instance) this.instance = new ClassHierarchyLensProvider()
     return this.instance
   }
-  private static caches = cache((connId: string) => hierCache(getClient(connId)))
+  private static caches = cache(hierCache)
   public async provideCodeLenses(doc: TextDocument, token: CancellationToken): Promise<CodeLens[]> {
     const lenses: CodeLens[] = []
     if (doc.uri.scheme !== ADTSCHEME) return lenses
@@ -123,7 +124,7 @@ export class ClassHierarchyLensProvider implements CodeLensProvider {
     if (!obj) return lenses
     // TODO stat?
     if (!obj.structure) await obj.loadStructure()
-    const doccache = ClassHierarchyLensProvider.caches.get(doc.uri.authority)
+    const doccache = ClassHierarchyLensProvider.caches.get(formatKey(doc.uri.authority))
 
     const lines = doc.getText().toString().split("\n")
 
@@ -173,7 +174,7 @@ export class ClassHierarchyLensProvider implements CodeLensProvider {
   }
   @command(AbapFsCommands.pickObject)
   private static async pickObject(pp: PickParams) {
-    const oc = ClassHierarchyLensProvider.caches.get(pp.conn)(pp.key)
+    const oc = ClassHierarchyLensProvider.caches.get(formatKey(pp.conn))(pp.key)
     const list = (pp.parents ? oc.parents : oc.children).map(c => {
       const i: ClassRelative = {
         type: c.type,
@@ -195,7 +196,7 @@ export class ClassHierarchyLensProvider implements CodeLensProvider {
     const targ = p.parents ? "parent" : "child"
     const title = `Loading ${targ} classes...`
     window.withProgress({ location: ProgressLocation.Notification, title }, async () => {
-      const ocache = ClassHierarchyLensProvider.caches.get(p.connId)(p.key)
+      const ocache = ClassHierarchyLensProvider.caches.get(formatKey(p.connId))(p.key)
       const result = await (p.parents
         ? ocache.refreshParents(p.key, true)
         : ocache.refreshChildren(p.key, true))

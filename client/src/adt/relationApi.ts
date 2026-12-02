@@ -1,5 +1,6 @@
 import { XMLParser } from "fast-xml-parser"
-import { getClient } from "./conections"
+import { getOrCreateClient } from "./conections"
+import { formatKey } from "../config"
 
 const NETWORK_PATH = "/sap/bc/adt/objectrelations/network"
 const COMPONENTS_PATH = "/sap/bc/adt/objectrelations/components"
@@ -330,7 +331,8 @@ export class AdtRelationApi {
   constructor(private readonly connectionId: string) {}
 
   private async post(path: string, body: string, contentType: string, accept: string) {
-    const response = await getClient(this.connectionId.toLowerCase()).httpClient.request(path, {
+    const client = await getOrCreateClient(formatKey(this.connectionId))
+    const response = await client.httpClient.request(path, {
       method: "POST",
       headers: { "Content-Type": contentType, Accept: accept },
       body

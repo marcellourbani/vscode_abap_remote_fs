@@ -45,7 +45,7 @@ vi.mock("vscode", () => {
 })
 
 vi.mock("../adt/conections", () => ({
-  getClient: vi.fn(),
+  getOrCreateClient: vi.fn(),
   ADTSCHEME: "adt",
   abapUri: vi.fn(function () {
     return true

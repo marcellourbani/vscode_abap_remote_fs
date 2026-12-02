@@ -16,7 +16,7 @@ vi.mock("vscode", () => ({
 }))
 
 vi.mock("../../adt/conections", () => ({
-  getClient: vi.fn(),
+  getOrCreateClient: vi.fn(),
   abapUri: vi.fn()
 }))
 vi.mock("../telemetry", () => ({ logTelemetry: vi.fn() }))
@@ -47,7 +47,7 @@ vi.mock("./toolGuard", () => ({
   })
 }))
 import { ManageTextElementsTool } from "./textElementsTools"
-import { getClient, abapUri } from "../../adt/conections"
+import { getOrCreateClient, abapUri } from "../../adt/conections"
 import { getTextElementsSafe, updateTextElementsWithTransport } from "../../adt/textElements"
 import { funWindow as window } from "../funMessenger"
 import { logTelemetry } from "../telemetry"
@@ -67,7 +67,7 @@ describe("ManageTextElementsTool", () => {
   beforeEach(() => {
     tool = new ManageTextElementsTool()
     vi.clearAllMocks()
-    ;(getClient as Mock).mockReturnValue(mockClient)
+    ;(getOrCreateClient as Mock).mockResolvedValue(mockClient)
     ;(window as any).activeTextEditor = undefined
     mockClient.stateful = undefined
   })
@@ -281,7 +281,7 @@ describe("ManageTextElementsTool", () => {
         mockToken
       )
 
-      expect(getClient).toHaveBeenCalledWith("dev100", true)
+      expect(getOrCreateClient).toHaveBeenCalledWith("dev100", true)
     })
 
     it("throws when no connectionId and no active editor", async () => {
@@ -322,11 +322,11 @@ describe("ManageTextElementsTool", () => {
         mockToken
       )
 
-      expect(getClient).toHaveBeenCalledWith("dev100", true)
+      expect(getOrCreateClient).toHaveBeenCalledWith("dev100", true)
     })
 
-    it("throws when getClient returns null", async () => {
-      ;(getClient as Mock).mockReturnValue(null)
+    it("throws when getOrCreateClient returns null", async () => {
+      ;(getOrCreateClient as Mock).mockResolvedValue(null)
 
       await expect(
         tool.invoke(
@@ -390,7 +390,7 @@ describe("ManageTextElementsTool", () => {
         )
       ).rejects.toThrow("supports update only")
 
-      expect(getClient).not.toHaveBeenCalled()
+      expect(getOrCreateClient).not.toHaveBeenCalled()
     })
 
     it("calls updateTextElementsWithTransport for create with merged elements", async () => {
@@ -476,7 +476,7 @@ describe("ManageTextElementsTool", () => {
       expect(updateTextElementsWithTransport).not.toHaveBeenCalled()
     })
 
-    it("sets client to stateful mode for create/update", async () => {
+    it("delegates create/update session handling to the shared write helper", async () => {
       ;(getTextElementsSafe as Mock).mockResolvedValue({
         programName: "ZREPORT",
         textElements: []
@@ -494,8 +494,7 @@ describe("ManageTextElementsTool", () => {
         mockToken
       )
 
-      // session_types.stateful is imported; the code sets client.stateful to that value
-      expect(mockClient.stateful).toBeDefined()
+      expect(mockClient.stateful).toBeUndefined()
     })
 
     it("includes TEXT-xxx usage hints in create response", async () => {
@@ -1008,7 +1007,7 @@ describe("ManageTextElementsTool", () => {
       )
     })
 
-    it("sets the client to stateful when a delete writes", async () => {
+    it("delegates delete session handling to the shared write helper", async () => {
       ;(getTextElementsSafe as Mock).mockResolvedValue({
         programName: "ZREPORT",
         textElements: existing
@@ -1026,7 +1025,7 @@ describe("ManageTextElementsTool", () => {
         mockToken
       )
 
-      expect(mockClient.stateful).toBeDefined()
+      expect(mockClient.stateful).toBeUndefined()
     })
 
     it("omits TEXT- usage hints after delete", async () => {
@@ -1208,7 +1207,7 @@ describe("ManageTextElementsTool", () => {
         )
       ).rejects.toThrow("Text is required for update operations; element 001 has no text")
 
-      expect(getClient).not.toHaveBeenCalled()
+      expect(getOrCreateClient).not.toHaveBeenCalled()
       expect(updateTextElementsWithTransport).not.toHaveBeenCalled()
     })
 
@@ -1250,7 +1249,7 @@ describe("ManageTextElementsTool", () => {
         )
       ).rejects.toThrow("Text elements array is required for create operations")
 
-      expect(getClient).not.toHaveBeenCalled()
+      expect(getOrCreateClient).not.toHaveBeenCalled()
     })
 
     it("rejects create for list headings", async () => {
@@ -1268,7 +1267,7 @@ describe("ManageTextElementsTool", () => {
         )
       ).rejects.toThrow("Cannot create headings text elements")
 
-      expect(getClient).not.toHaveBeenCalled()
+      expect(getOrCreateClient).not.toHaveBeenCalled()
     })
 
     it("allows update for list headings without TEXT- hints", async () => {
@@ -1707,7 +1706,7 @@ describe("ManageTextElementsTool", () => {
         })
       ).rejects.toThrow("Duplicate text element ID: A01")
 
-      expect(getClient).not.toHaveBeenCalled()
+      expect(getOrCreateClient).not.toHaveBeenCalled()
     })
 
     it("rejects case-duplicate IDs in prepareInvocation", async () => {
@@ -1732,7 +1731,7 @@ describe("ManageTextElementsTool", () => {
         "Each text element needs an id for delete operations"
       )
 
-      expect(getClient).not.toHaveBeenCalled()
+      expect(getOrCreateClient).not.toHaveBeenCalled()
     })
 
     it("rejects a missing ID in prepareInvocation", async () => {

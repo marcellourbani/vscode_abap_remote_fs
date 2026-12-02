@@ -10,10 +10,13 @@ import {
   Uri,
   window
 } from "vscode"
-import { getClient, getOrCreateRoot } from "../conections"
-import { AdtObjectActivator, type MultipleActivationResult } from "../operations/AdtObjectActivator"
-import { logTelemetry } from "../../services/telemetry"
-import { assertToolInvocationAuthorized } from "../../services/lm-tools/toolGuard"
+import { getOrCreateRoot } from "../../adt/conections"
+import {
+  AdtObjectActivator,
+  type MultipleActivationResult
+} from "../../adt/operations/AdtObjectActivator"
+import { logTelemetry } from "../telemetry"
+import { assertToolInvocationAuthorized } from "./toolGuard"
 import { showHideActivate } from "../../listeners"
 
 interface ActivateInput {
@@ -153,10 +156,6 @@ export class ActivateTool implements LanguageModelTool<ActivateInput> {
     assertToolInvocationAuthorized(options)
     logTelemetry("tool_abap_activate_called")
     const input = options.input
-    if (!getClient(input.connectionId)) {
-      throw new Error(`No ABAP filesystem registered for ${input.connectionId}`)
-    }
-
     if (input.action === "get_inactive_objects") {
       return this.getInactiveObjects(input)
     }
@@ -176,14 +175,11 @@ export class ActivateTool implements LanguageModelTool<ActivateInput> {
     token: CancellationToken
   ): ProviderResult<PreparedToolInvocation> {
     const { action, connectionId, urls } = options.input
-    const client = getClient(connectionId)
-    if (client)
-      return {
-        invocationMessage:
-          action === "get_inactive_objects"
-            ? `Loading inactive objects from ${connectionId}`
-            : `Activating ${urls?.length || 0} object(s) in ${connectionId}`
-      }
-    throw new Error(`No ABAP filesystem registered for ${connectionId}`)
+    return {
+      invocationMessage:
+        action === "get_inactive_objects"
+          ? `Loading inactive objects from ${connectionId}`
+          : `Activating ${urls?.length || 0} object(s) in ${connectionId}`
+    }
   }
 }

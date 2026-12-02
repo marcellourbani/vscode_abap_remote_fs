@@ -1,6 +1,6 @@
 import * as vscode from "vscode"
 import { connectedRoots } from "../config"
-import { getClient } from "../adt/conections"
+import { getOrCreateClient } from "../adt/conections"
 import { ADTClient } from "abap-adt-api"
 import { funWindow as window } from "../services/funMessenger"
 
@@ -31,7 +31,7 @@ export async function resolveConnection(): Promise<ResolvedConnection> {
       throw new NotebookConnectionError("Execution cancelled by user.")
     }
     try {
-      return { connectionId: onlyId, client: getClient(onlyId) }
+      return { connectionId: onlyId, client: await getOrCreateClient(onlyId) }
     } catch (err: any) {
       throw new NotebookConnectionError(
         `System '${onlyId}' connection failed: ${err.message || err}. Reconnect and try again.`
@@ -62,7 +62,7 @@ export async function resolveConnection(): Promise<ResolvedConnection> {
   }
 
   try {
-    return { connectionId: selectedId, client: getClient(selectedId) }
+    return { connectionId: selectedId, client: await getOrCreateClient(selectedId) }
   } catch (err: any) {
     throw new NotebookConnectionError(
       `System '${selectedId}' connection failed: ${err.message || err}. Reconnect and try again.`

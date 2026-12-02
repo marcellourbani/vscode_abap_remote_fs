@@ -16,7 +16,7 @@
 
 import * as vscode from "vscode"
 import { isAbapFile } from "abapfs"
-import { getClient, getOrCreateRoot } from "../../adt/conections"
+import { getOrCreateClient, getOrCreateRoot } from "../../adt/conections"
 import { TransportIntentService, type ObjectSaveTransportChoice } from "../transportIntentService"
 import { RE_READ_ADVICE, verifyInactiveSource } from "../inactiveSourceVerification"
 import { serializeObjectWrite } from "../objectWriteQueue"
@@ -188,8 +188,10 @@ async function replaceAndVerify(
       `SAP accepted the write, but it could not be verified: ${error?.message || error}. ${RE_READ_ADVICE}`
     )
   })
-  const readInactive = () =>
-    getClient(connectionId).statelessClone.getObjectSource(path, { version: "inactive" })
+  const readInactive = async () =>
+    (await getOrCreateClient(connectionId)).statelessClone.getObjectSource(path, {
+      version: "inactive"
+    })
   await verifyInactiveSource(readInactive, updatedContent, currentContent)
 
   return updatedContent

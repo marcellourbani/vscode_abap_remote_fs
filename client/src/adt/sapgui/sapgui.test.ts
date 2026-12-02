@@ -71,7 +71,7 @@ vi.mock("../../services/funMessenger", () => ({
 }))
 
 vi.mock("../conections", () => ({
-  getClient: vi.fn()
+  getOrCreateClient: vi.fn()
 }))
 
 vi.mock("abapobject", async () => ({
@@ -364,8 +364,8 @@ describe("executeInGui", () => {
     ;(RemoteManager.get as Mock).mockReturnValue({
       byId: vi.fn().mockReturnValue(makeConfig())
     })
-    const { getClient } = __$mock_conections
-    ;(getClient as Mock).mockReturnValue(mockClientWithTicket)
+    const { getOrCreateClient } = __$mock_conections
+    ;(getOrCreateClient as Mock).mockReturnValue(mockClientWithTicket)
     ;(window.withProgress as Mock).mockImplementation(function (_opts: any, fn: Function) {
       return fn()
     })
@@ -443,8 +443,8 @@ describe("runInSapGui", () => {
     ;(RemoteManager.get as Mock).mockReturnValue({
       byId: vi.fn().mockReturnValue(config)
     })
-    const { getClient } = __$mock_conections
-    ;(getClient as Mock).mockReturnValue({
+    const { getOrCreateClient } = __$mock_conections
+    ;(getOrCreateClient as Mock).mockReturnValue({
       reentranceTicket: vi.fn().mockResolvedValue("T123")
     })
     ;(window.withProgress as Mock).mockImplementation(function (_opts: any, fn: Function) {

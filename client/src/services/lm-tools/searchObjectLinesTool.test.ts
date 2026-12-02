@@ -16,7 +16,7 @@ vi.mock("vscode", () => ({
 }))
 
 vi.mock("../../adt/conections", () => ({
-  getClient: vi.fn(),
+  getOrCreateClient: vi.fn(),
   abapUri: vi.fn()
 }))
 vi.mock("../telemetry", () => ({ logTelemetry: vi.fn() }))
@@ -56,7 +56,7 @@ vi.mock("./toolGuard", () => ({
 
 import { SearchABAPObjectLinesTool } from "./searchObjectLinesTool"
 import { getSearchService } from "../abapSearchService"
-import { getClient, abapUri } from "../../adt/conections"
+import { getOrCreateClient, abapUri } from "../../adt/conections"
 import { funWindow as window } from "../funMessenger"
 import { logTelemetry } from "../telemetry"
 import { getObjectEnhancements } from "./shared"
@@ -77,7 +77,7 @@ describe("SearchABAPObjectLinesTool", () => {
     tool = new SearchABAPObjectLinesTool()
     vi.clearAllMocks()
     ;(getSearchService as Mock).mockReturnValue(mockSearcher)
-    ;(getClient as Mock).mockReturnValue(mockClient)
+    ;(getOrCreateClient as Mock).mockResolvedValue(mockClient)
     ;(window as any).activeTextEditor = undefined
   })
 
@@ -577,7 +577,7 @@ describe("SearchABAPObjectLinesTool", () => {
         }
       ])
       // The tool internally calls getCompleteTableStructure (local helper)
-      // which uses getClient().getObjectSource()
+      // which uses getOrCreateClient().getObjectSource()
       mockClient.getObjectSource.mockResolvedValue("MANDT CLNT 3\nMATNR CHAR 40\nERSDA DATE 8\n")
 
       const result: any = await tool.invoke(
