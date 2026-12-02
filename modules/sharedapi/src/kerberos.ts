@@ -7,7 +7,109 @@ import {
 } from "abap-adt-api"
 import { CookieJar } from "abap-adt-api/build/AdtSession.js"
 import { isHttpClientException } from "abap-adt-api/build/AdtHTTP.js"
-import { kerberosFailureDetails, type KerberosContext, type KerberosTrace } from "./kerberosNative"
+import type { KerberosClient } from "kerberos"
+import type { KerberosAuthConfig } from "./index"
+
+export type KerberosContext = Pick<KerberosClient, "contextComplete" | "step">
+export type KerberosTrace = (message: string) => void
+
+const SUPPORTED_TARGETS = new Set([
+  "darwin-arm64",
+  "darwin-x64",
+  "linux-arm64",
+  "linux-s390x",
+  "linux-x64",
+  "win32-x64"
+])
+const SAFE_ERROR_CODES = new Set([
+  "ENOENT",
+  "EACCES",
+  "EPERM",
+  "ENOEXEC",
+  "ENOTSUP",
+  "ERR_DLOPEN_FAILED",
+  "ECONNREFUSED",
+  "ECONNRESET",
+  "ETIMEDOUT",
+  "ABORT_ERR",
+  "UNABLE_TO_VERIFY_LEAF_SIGNATURE",
+  "SELF_SIGNED_CERT_IN_CHAIN",
+  "DEPTH_ZERO_SELF_SIGNED_CERT",
+  "ERR_TLS_CERT_ALTNAME_INVALID",
+  "CERT_HAS_EXPIRED",
+  "SEC_E_NO_CREDENTIALS",
+  "SEC_E_TARGET_UNKNOWN",
+  "SEC_E_WRONG_PRINCIPAL",
+  "SEC_E_TIME_SKEW",
+  "SEC_E_LOGON_DENIED",
+  "SEC_E_INVALID_TOKEN",
+  "KRB5KDC_ERR_S_PRINCIPAL_UNKNOWN",
+  "KRB5KRB_AP_ERR_SKEW",
+  "GSS_S_FAILURE",
+  "GSS_S_NO_CRED"
+])
+
+export function kerberosFailureDetails(error: unknown): string {
+  const category =
+    error instanceof SyntaxError
+      ? "syntax"
+      : error instanceof TypeError
+        ? "type"
+        : error instanceof Error
+          ? "error"
+          : "unknown"
+  let current = error
+  for (let depth = 0; depth < 4 && current && typeof current === "object"; depth++) {
+    const details = current as { code?: unknown; message?: unknown; cause?: unknown }
+    if (typeof details.code === "string" && SAFE_ERROR_CODES.has(details.code))
+      return `category=${category} code=${details.code}`
+    if (typeof details.message === "string") {
+      const code =
+        details.message.match(/\b0x[0-9a-f]{8}\b/i)?.[0] ||
+        [...SAFE_ERROR_CODES].find(
+          value =>
+            details.message &&
+            typeof details.message === "string" &&
+            details.message.includes(value)
+        )
+      if (code) return `category=${category} code=${code}`
+    }
+    current = details.cause
+  }
+  return `category=${category} code=redacted`
+}
+
+export function assertKerberosPlatformSupported(
+  platform: string = process.platform,
+  architecture: string = process.arch
+) {
+  const target = `${platform}-${architecture}`
+  if (!SUPPORTED_TARGETS.has(target))
+    throw new Error(`Kerberos SSO has no upstream prebuild for ${target}.`)
+  if (platform === "linux") {
+    const report = process.report?.getReport() as
+      { header?: { glibcVersionRuntime?: string } } | undefined
+    if (!report?.header?.glibcVersionRuntime)
+      throw new Error("Kerberos SSO requires glibc on Linux; musl/Alpine is not supported.")
+  }
+}
+
+export function kerberosService(
+  config: KerberosAuthConfig | undefined,
+  baseUrl: string,
+  platform: string = process.platform
+): string {
+  const explicitSpn = config?.spn?.trim()
+  const hostname = config?.sapHostname?.trim() || new URL(baseUrl).hostname
+  const realm = config?.realm?.trim().toUpperCase()
+  if (platform === "win32") return explicitSpn || `HTTP/${hostname}${realm ? `@${realm}` : ""}`
+  if (realm || (explicitSpn?.includes("/") && explicitSpn.includes("@")))
+    throw new Error(
+      "Configure the SAP service realm in the OS Kerberos configuration on this platform. " +
+        "Use HTTP@hostname for an explicit SPN."
+    )
+  return explicitSpn?.replace(/^([^/@]+)\/([^/@]+)$/, "$1@$2") || `HTTP@${hostname}`
+}
 
 let lastRequestId = 0
 
@@ -74,13 +176,14 @@ export function createNegotiateExtension(
           `request.response round=${round} status=${response.status} negotiateOffered=${challenge !== undefined} serverTokenPresent=${!!challenge} setCookieCount=${response.headers["set-cookie"]?.length || 0} csrfPresent=${Object.keys(response.headers).some(name => name.toLowerCase() === "x-csrf-token")}`
         )
         if (response.status !== 401) {
-          if (security && challenge && !security.complete) {
+          if (security && challenge && !security.contextComplete) {
             emit("request.final-token.verify")
             try {
               await security.step(challenge)
             } catch (error) {
-              emit(`request.final-token.failed ${kerberosFailureDetails(error)}`)
-              throw error
+              const details = kerberosFailureDetails(error)
+              emit(`request.final-token.failed ${details}`)
+              throw new Error(`Kerberos token verification failed (${details}).`)
             }
           }
           emit(
@@ -88,7 +191,7 @@ export function createNegotiateExtension(
           )
           return response
         }
-        if (challenge === undefined || round >= 3 || security?.complete) {
+        if (challenge === undefined || round >= 3 || security?.contextComplete) {
           const reason =
             challenge === undefined
               ? "negotiate-not-offered"
@@ -106,8 +209,9 @@ export function createNegotiateExtension(
           }
           token = await security.step(challenge)
         } catch (error) {
-          emit(`request.negotiation-failed round=${round} ${kerberosFailureDetails(error)}`)
-          throw error
+          const details = kerberosFailureDetails(error)
+          emit(`request.negotiation-failed round=${round} ${details}`)
+          throw new Error(`Kerberos token generation failed (${details}).`)
         }
         if (!token) {
           emit("request.stopped reason=empty-token")
@@ -125,7 +229,7 @@ export function createNegotiateExtension(
           }
         })
         emit(
-          `request.retry nextRound=${round + 1} contextComplete=${security.complete} cookiesPresent=${!!cookieHeader}`
+          `request.retry nextRound=${round + 1} contextComplete=${security.contextComplete} cookiesPresent=${!!cookieHeader}`
         )
       }
     }

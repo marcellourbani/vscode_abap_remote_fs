@@ -18,5 +18,8 @@
     "method-call-logger": "^1.0.7",
     "abap-adt-api": "catalog:",
     "typescript": "catalog:"
+  },
+  "dependencies": {
+    "kerberos": "7.0.0"
   }
 }

@@ -54,7 +54,7 @@
   "scripts": {
     "vscode:prepublish": "pnpm build",
     "build": "pnpm run \"/^(compile|typecheck)$/\"",
-    "compile": "pnpm -r --parallel --if-present run build",
+    "compile": "pnpm prepare:kerberos && pnpm -r --parallel --if-present run build",
     "typecheck": "pnpm -r --parallel --if-present run typecheck",
     "test": "vitest run",
     "test:watch": "vitest",

@@ -15,6 +15,7 @@
   "license": "MIT",
   "type": "module",
   "dependencies": {
+    "kerberos": "7.0.0",
     "abap-adt-api": "catalog:",
     "abapcdsgrammar": "0.0.7",
     "antlr4ts": "0.5.0-alpha.4",

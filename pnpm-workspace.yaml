@@ -8,6 +8,7 @@ packages:
 allowBuilds:
   "@scarf/scarf": false
   "@vscode/vsce-sign": true
+  kerberos: true
   keytar: false
 
 catalog:

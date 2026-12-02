@@ -1,5 +1,4 @@
 vi.mock("child_process", () => ({ execFile: vi.fn() }))
-vi.mock("node:fs", () => ({ existsSync: vi.fn(() => true) }))
 
 vi.mock("../config", () => ({ formatKey: (id: string) => id.toLowerCase() }))
 
@@ -16,16 +15,13 @@ import { HttpClientException } from "abap-adt-api/build/AdtHTTP.js"
 import { PasswordVault, log } from "../lib"
 import { buildKerberosAuth, createKerberosClientOptions } from "./kerberos"
 import {
-  kerberosBinaryPath,
-  createNativeKerberosContext,
+  assertKerberosPlatformSupported,
   createNegotiateExtension,
   createKerberosSessionOptions,
   kerberosService,
   kerberosFailureDetails,
   type KerberosContext
 } from "vscode-abap-remote-fs-sharedapi"
-import { existsSync } from "node:fs"
-import { join } from "node:path"
 
 type HttpClientOptions = Parameters<HttpClient["request"]>[0]
 
@@ -133,25 +129,7 @@ describe("Kerberos SSO handshake", () => {
   })
 })
 
-describe("vendored Kerberos runtime", () => {
-  test("reports load stages without exposing local paths or native error text", async () => {
-    const trace = vi.fn()
-    const dlopen = vi.spyOn(process, "dlopen").mockImplementation(() => {
-      throw Object.assign(new Error("PRIVATE_PATH PRIVATE_USER"), { code: "ERR_DLOPEN_FAILED" })
-    })
-    try {
-      await expect(
-        createNativeKerberosContext("PRIVATE_PATH", "HTTP/PRIVATE_HOST", trace)
-      ).rejects.toThrow("Cannot load Kerberos SSO")
-      const logs = JSON.stringify(trace.mock.calls)
-      expect(logs).toContain("native.load.failed")
-      expect(logs).toContain("ERR_DLOPEN_FAILED")
-      expect(logs).not.toContain("PRIVATE_")
-    } finally {
-      dlopen.mockRestore()
-    }
-  })
-
+describe("upstream Kerberos runtime", () => {
   test("redacts native errors while retaining diagnostic codes", () => {
     expect(
       kerberosFailureDetails(new Error("user secret HTTP/private.example.com 0x8009030e"))
@@ -164,14 +142,12 @@ describe("vendored Kerberos runtime", () => {
     )
   })
 
-  test.each(["x64", "arm64", "s390x"])("selects the glibc Linux %s binary", architecture => {
+  test.each(["x64", "arm64", "s390x"])("supports glibc Linux %s", architecture => {
     const report = vi.spyOn(process.report, "getReport").mockReturnValue({
       header: { glibcVersionRuntime: "2.28" }
     })
     try {
-      expect(kerberosBinaryPath("vendor", "linux", architecture)).toBe(
-        join("vendor", `linux-${architecture}`, "kerberos.node")
-      )
+      expect(() => assertKerberosPlatformSupported("linux", architecture)).not.toThrow()
     } finally {
       report.mockRestore()
     }
@@ -180,7 +156,7 @@ describe("vendored Kerberos runtime", () => {
   test("rejects musl rather than trying to load a glibc binary", () => {
     const report = vi.spyOn(process.report, "getReport").mockReturnValue({ header: {} })
     try {
-      expect(() => kerberosBinaryPath("vendor", "linux", "x64")).toThrow("musl/Alpine")
+      expect(() => assertKerberosPlatformSupported("linux", "x64")).toThrow("musl/Alpine")
     } finally {
       report.mockRestore()
     }
@@ -200,13 +176,9 @@ describe("vendored Kerberos runtime", () => {
   test.each([
     ["win32", "x64"],
     ["darwin", "x64"],
-    ["darwin", "arm64"],
-    ["freebsd", "x64"],
-    ["freebsd", "arm64"]
-  ])("selects the %s-%s binary", (platform, architecture) => {
-    expect(kerberosBinaryPath("vendor", platform, architecture)).toBe(
-      join("vendor", `${platform}-${architecture}`, "kerberos.node")
-    )
+    ["darwin", "arm64"]
+  ])("selects the %s-%s upstream prebuild", (platform, architecture) => {
+    expect(() => assertKerberosPlatformSupported(platform, architecture)).not.toThrow()
   })
 
   test.each([
@@ -214,44 +186,11 @@ describe("vendored Kerberos runtime", () => {
     ["linux", "ia32"],
     ["aix", "ppc64"]
   ])("rejects an unavailable %s-%s binary", (platform, architecture) => {
-    expect(() => kerberosBinaryPath("vendor", platform, architecture)).toThrow(
-      "no bundled native binary"
+    expect(() => assertKerberosPlatformSupported(platform, architecture)).toThrow(
+      "no upstream prebuild"
     )
-  })
-
-  test("loads lazily and creates a separate security context per request", async () => {
-    const initializeClient = vi.fn((_service, _options, callback) =>
-      callback(null, {
-        contextComplete: false,
-        step: (_challenge: string, done: (error: null, token: string) => void) =>
-          done(null, "fresh-token")
-      })
-    )
-    const dlopen = vi.spyOn(process, "dlopen").mockImplementation(nativeModule => {
-      Object.assign(nativeModule, { exports: { initializeClient } })
-    })
-    try {
-      expect(dlopen).not.toHaveBeenCalled()
-      const first = await createNativeKerberosContext("test-vendor", "HTTP/sap.example.com")
-      const second = await createNativeKerberosContext("test-vendor", "HTTP/sap.example.com")
-      await expect(first.step("")).resolves.toBe("fresh-token")
-      expect(second).not.toBe(first)
-      expect(dlopen).toHaveBeenCalledOnce()
-      expect(initializeClient).toHaveBeenCalledTimes(2)
-      expect(initializeClient.mock.calls[0]?.[1]).toEqual({ mechOID: 6 })
-    } finally {
-      dlopen.mockRestore()
-    }
-  })
-
-  test("reports a missing binary without loading native code", async () => {
-    vi.mocked(existsSync).mockReturnValueOnce(false)
-    await expect(
-      createNativeKerberosContext("missing-vendor", "HTTP/sap.example.com")
-    ).rejects.toThrow("binary is missing")
   })
 })
-
 describe("Kerberos cookie-session options", () => {
   test("logs in through a challenge with no cookies and never logs the generated token", async () => {
     const debugCallback = vi.fn()
@@ -264,7 +203,7 @@ describe("Kerberos cookie-session options", () => {
       },
       SAP_URL,
       async () => {
-        const context = { complete: false, step: vi.fn().mockResolvedValue("private-token") }
+        const context = { contextComplete: false, step: vi.fn().mockResolvedValue("private-token") }
         contexts.push(context)
         return context
       }
@@ -375,7 +314,7 @@ describe("request-local SPNEGO negotiation", () => {
     const extension = createNegotiateExtension(
       "https://private.example.com",
       async () => ({
-        complete: false,
+        contextComplete: false,
         step: vi.fn().mockResolvedValue("PRIVATE_CLIENT_TOKEN")
       }),
       trace
@@ -405,7 +344,10 @@ describe("request-local SPNEGO negotiation", () => {
 
   test("answers a rejected POST without losing its body, CSRF token or routing cookie", async () => {
     const step = vi.fn().mockResolvedValue("fresh-token")
-    const extension = createNegotiateExtension(SAP_URL, async () => ({ complete: false, step }))
+    const extension = createNegotiateExtension(SAP_URL, async () => ({
+      contextComplete: false,
+      step
+    }))
     const next = vi.fn().mockResolvedValueOnce(challenge()).mockResolvedValueOnce(success)
     await expect(extension.handle(requestContext("POST"), next)).resolves.toBe(success)
     expect(next.mock.calls[1]?.[0]).toMatchObject({
@@ -421,7 +363,7 @@ describe("request-local SPNEGO negotiation", () => {
 
   test("handles Axios-style thrown 401 responses", async () => {
     const extension = createNegotiateExtension(SAP_URL, async () => ({
-      complete: false,
+      contextComplete: false,
       step: vi.fn().mockResolvedValue("token")
     }))
     const next = vi
@@ -435,7 +377,7 @@ describe("request-local SPNEGO negotiation", () => {
 
   test("continues a multi-round exchange in the same context", async () => {
     const step = vi.fn().mockResolvedValueOnce("first").mockResolvedValueOnce("second")
-    const createContext = vi.fn(async () => ({ complete: false, step }))
+    const createContext = vi.fn(async () => ({ contextComplete: false, step }))
     const extension = createNegotiateExtension(SAP_URL, createContext)
     const next = vi
       .fn()
@@ -449,7 +391,10 @@ describe("request-local SPNEGO negotiation", () => {
 
   test("limits repeated challenges", async () => {
     const step = vi.fn().mockResolvedValue("token")
-    const extension = createNegotiateExtension(SAP_URL, async () => ({ complete: false, step }))
+    const extension = createNegotiateExtension(SAP_URL, async () => ({
+      contextComplete: false,
+      step
+    }))
     const next = vi.fn().mockResolvedValue(challenge())
     await extension.handle(requestContext(), next)
     expect(next).toHaveBeenCalledTimes(4)
@@ -458,7 +403,10 @@ describe("request-local SPNEGO negotiation", () => {
 
   test("verifies the final server token on a successful response", async () => {
     const step = vi.fn().mockResolvedValue("token")
-    const extension = createNegotiateExtension(SAP_URL, async () => ({ complete: false, step }))
+    const extension = createNegotiateExtension(SAP_URL, async () => ({
+      contextComplete: false,
+      step
+    }))
     const next = vi
       .fn()
       .mockResolvedValueOnce(challenge())
@@ -473,7 +421,7 @@ describe("request-local SPNEGO negotiation", () => {
   test("uses separate contexts for concurrent requests", async () => {
     const contexts: KerberosContext[] = []
     const extension = createNegotiateExtension(SAP_URL, async () => {
-      const context = { complete: false, step: vi.fn().mockResolvedValue("token") }
+      const context = { contextComplete: false, step: vi.fn().mockResolvedValue("token") }
       contexts.push(context)
       return context
     })

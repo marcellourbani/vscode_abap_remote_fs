@@ -4,7 +4,7 @@
  * Uses the OS-native credential stack to authenticate to SAP systems
  * with Kerberos/SPNEGO (e.g. SAP Secure Login Client on Windows).
  *
- * Vendored kerberos native bindings answer HTTP Negotiate challenges with
+ * The upstream kerberos package answers HTTP Negotiate challenges with
  * request-local SSPI/GSSAPI contexts. Windows also retains the PowerShell
  * cookie bootstrap and SAP Secure Login Client certificate fallback.
  *
@@ -24,21 +24,19 @@
 
 import { execFile } from "child_process"
 import { type CookieSessionClient, type CookieSessionOptions } from "abap-adt-api"
+import { GSS_MECH_OID_SPNEGO, initializeClient } from "kerberos"
 import {
+  assertKerberosPlatformSupported,
   createKerberosSessionOptions,
-  createNativeKerberosContext,
-  kerberosBinaryPath,
   kerberosService,
   kerberosFailureDetails
 } from "vscode-abap-remote-fs-sharedapi"
-import { fileURLToPath } from "node:url"
 import { type AuthResult, type KerberosAuthConfig } from "./types"
 import { PasswordVault, log } from "../lib"
 import { formatKey } from "../config"
 import { buildCookieHeaders, sanitizeCookie, toStringArray } from "./utils"
 
 const VAULT_SERVICE = "vscode.abapfs.kerberos"
-const kerberosVendorRoot = fileURLToPath(new URL("./vendor/kerberos", import.meta.url))
 const traceKerberos = (message: string) => log.trace(`[kerberos][client] ${message}`)
 let lastBootstrapId = 0
 let lastSessionId = 0
@@ -457,13 +455,13 @@ export async function buildKerberosAuth(
   traceKerberos(
     `auth.start platform=${process.platform} arch=${process.arch} spnOverride=${!!kerberosConfig?.spn?.trim()} hostOverride=${!!kerberosConfig?.sapHostname?.trim()} realmOverride=${!!kerberosConfig?.realm?.trim()} skipTlsValidation=${skipSsl}`
   )
-  kerberosBinaryPath(kerberosVendorRoot)
+  assertKerberosPlatformSupported()
   if (process.platform !== "win32") {
-    await createNativeKerberosContext(
-      kerberosVendorRoot,
-      kerberosService(kerberosConfig, sapBaseUrl),
-      traceKerberos
-    )
+    await initializeClient(kerberosService(kerberosConfig, sapBaseUrl), {
+      mechOID: GSS_MECH_OID_SPNEGO
+    }).catch(error => {
+      throw new Error(`Kerberos context initialization failed (${kerberosFailureDetails(error)}).`)
+    })
     traceKerberos("auth.native-ready basicAuth=false")
     return { passwordOrFetcher: "kerberos-sso" }
   }
@@ -558,11 +556,9 @@ export function createKerberosClientOptions(
     },
     sapBaseUrl,
     () =>
-      createNativeKerberosContext(
-        kerberosVendorRoot,
-        kerberosService(kerberosConfig, sapBaseUrl),
-        trace
-      ),
+      initializeClient(kerberosService(kerberosConfig, sapBaseUrl), {
+        mechOID: GSS_MECH_OID_SPNEGO
+      }),
     trace
   )
 }

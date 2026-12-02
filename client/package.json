@@ -50,6 +50,7 @@
     "fp-ts": "^2.13.1",
     "fs-jetpack": "^5.1.0",
     "marked": "^15.0.12",
+    "kerberos": "7.0.0",
     "node-notifier": "^10.0.1",
     "open": "^8.4.0",
     "tmp-promise": "^3.0.3",

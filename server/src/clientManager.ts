@@ -10,6 +10,7 @@ import { types } from "util"
 import * as https from "https"
 import { readFileSync, existsSync } from "fs"
 import { readConfiguration } from "./clientapis"
+import { GSS_MECH_OID_SPNEGO, initializeClient } from "kerberos"
 import {
   type ClientConfiguration,
   type AuthHeadersResponse,
@@ -17,17 +18,12 @@ import {
   type CertAuthTransport,
   getAuthMethod,
   createKerberosSessionOptions,
-  createNativeKerberosContext,
+  assertKerberosPlatformSupported,
   kerberosService,
   Methods,
   type CommLogTogglePayload
 } from "vscode-abap-remote-fs-sharedapi"
 import { isString } from "./functions"
-import { fileURLToPath } from "node:url"
-
-const kerberosVendorRoot = fileURLToPath(
-  new URL("../../client/dist/vendor/kerberos", import.meta.url)
-)
 
 /**
  * Language-server resources and pending work for one normalized connection ID.
@@ -306,6 +302,7 @@ function createServerKerberosOptions(
   const sessionId = ++lastKerberosSessionId
   const trace = (message: string) => log(`[kerberos][server] session=${sessionId} ${message}`)
   trace(`session.create initialCookiePresent=${!!initialCookie}`)
+  assertKerberosPlatformSupported()
   let pending = initialCookie
   const fetchCookies = async () => {
     trace("auth-bridge.request")
@@ -330,11 +327,9 @@ function createServerKerberosOptions(
     },
     conf.url,
     () =>
-      createNativeKerberosContext(
-        kerberosVendorRoot,
-        kerberosService(conf.kerberosAuth, conf.url),
-        trace
-      ),
+      initializeClient(kerberosService(conf.kerberosAuth, conf.url), {
+        mechOID: GSS_MECH_OID_SPNEGO
+      }),
     trace
   )
 }
