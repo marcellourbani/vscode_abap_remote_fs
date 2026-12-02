@@ -1,6 +1,6 @@
 import { ABAPFile, Registry, MemoryFile, ABAPObject, PrettyPrinter, Config } from "@abaplint/core"
 import { Uri } from "vscode"
-import { getClient } from "../../adt/conections"
+import { getOrCreateClient } from "../../adt/conections"
 import { RemoteManager } from "../../config"
 import { parseAbapFile } from "../../lib"
 
@@ -55,7 +55,7 @@ function abapLintPrettyPrint(path: string, source: string) {
   if (source && !result) throw new Error(`Abaplint formatting failed for ${path}`)
   return result
 }
-export function prettyPrint(uri: Uri, source: string) {
+export async function prettyPrint(uri: Uri, source: string) {
   const { diff_formatter } = RemoteManager.get().byId(uri.authority) || {}
   switch (diff_formatter) {
     case "Simple":
@@ -64,7 +64,7 @@ export function prettyPrint(uri: Uri, source: string) {
       return abapLintPrettyPrint(uri.path, source)
     case "ADT formatter":
     default:
-      const client = getClient(uri.authority)
+      const client = await getOrCreateClient(uri.authority)
       return client.prettyPrinter(source)
   }
 }

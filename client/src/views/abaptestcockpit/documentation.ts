@@ -6,7 +6,7 @@ import {
   type WebviewViewProvider,
   type WebviewViewResolveContext
 } from "vscode"
-import { getClient } from "../../adt/conections"
+import { getOrCreateClient } from "../../adt/conections"
 import { AdtObjectFinder } from "../../adt/operations/AdtObjectFinder"
 import { AbapFsCommands, command } from "../../commands"
 import { History } from "../history"
@@ -69,7 +69,7 @@ export class ATCDocumentation implements WebviewViewProvider {
     setContext("abapfs:atcdoc:navigation:next", this.history.hasNext)
     setContext("abapfs:atcdoc:navigation:back", this.history.hasPrevious)
     if (this.documentation) {
-      const client = getClient(this.documentation.connId)
+      const client = await getOrCreateClient(this.documentation.connId)
       const doc = await client.atcDocumentation(this.documentation.url)
       this.view.webview.html = injectUrlHandler(doc.body)
     } else this.view.webview.html = `<body>No document selected</body>`

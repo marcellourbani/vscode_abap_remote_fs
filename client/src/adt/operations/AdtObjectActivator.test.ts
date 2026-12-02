@@ -41,8 +41,9 @@ vi.mock("vscode", () => ({
 
 vi.mock("../conections", () => ({
   ADTSCHEME: "adt",
-  getClient: vi.fn(),
-  getRoot: vi.fn()
+  getOrCreateClient: vi.fn(),
+  getRoot: vi.fn(),
+  getOrCreateRoot: vi.fn()
 }))
 
 vi.mock("abapfs", () => ({
@@ -105,15 +106,21 @@ vi.mock("../../services/funMessenger", () => ({
 }))
 
 vi.mock("abapobject", () => ({}))
+vi.mock("../../config", () => ({ formatKey: (key: string) => key.toLowerCase() }))
+
+test("shares activation events and serialization across connection-ID case variants", () => {
+  expect(AdtObjectActivator.get("EXAMPLE")).toBe(AdtObjectActivator.get("example"))
+  expect(getOrCreateClient).not.toHaveBeenCalled()
+})
 
 import { AdtObjectActivator } from "./AdtObjectActivator"
 import { markMethods } from "./activation/unlistedMethods"
-import { getClient, getRoot } from "../conections"
+import { getOrCreateClient, getRoot, getOrCreateRoot } from "../conections"
 import { IncludeProvider, IncludeService } from "../includes"
 import { funWindow } from "../../services/funMessenger"
 import type { Mock } from "vitest"
 
-const mockGetClient = getClient as Mock
+const mockGetClient = getOrCreateClient as Mock
 const mockGetRoot = getRoot as Mock
 const mockShowQuickPick = funWindow.showQuickPick as unknown as Mock
 
@@ -203,6 +210,7 @@ describe("AdtObjectActivator", () => {
       service: { invalidateStructCache: vi.fn() }
     }
     mockGetRoot.mockReturnValue(mockRoot)
+    vi.mocked(getOrCreateRoot).mockResolvedValue(mockRoot)
     includeService = IncludeService.get("testconn") as any
     includeService.needMain.mockReturnValue(false)
     includeService.current.mockReturnValue(null)
@@ -240,8 +248,21 @@ describe("AdtObjectActivator", () => {
     expect(instance.onActivate).toBeDefined()
   })
 
-  it("uses the main client of the connection", () => {
-    AdtObjectActivator.get("conn4")
+  it("does not initialize a client for event access", () => {
+    expect(AdtObjectActivator.get("conn4").onActivate).toBeDefined()
+    expect(mockGetClient).not.toHaveBeenCalled()
+  })
+
+  it("acquires the current original client for every operation after reconnect", async () => {
+    const activator = AdtObjectActivator.get("conn4")
+    await activator.getInactiveObjects()
+    const replacement = {
+      ...mockClient,
+      inactiveObjects: vi.fn().mockResolvedValue([])
+    }
+    mockGetClient.mockResolvedValue(replacement)
+    await activator.getInactiveObjects()
+    expect(replacement.inactiveObjects).toHaveBeenCalled()
     expect(mockGetClient).toHaveBeenCalledWith("conn4", false)
   })
 

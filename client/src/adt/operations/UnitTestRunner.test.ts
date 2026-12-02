@@ -60,8 +60,8 @@ vi.mock("vscode", () => ({
 }))
 
 vi.mock("../conections", () => ({
-  getClient: vi.fn(),
-  getRoot: vi.fn(),
+  getOrCreateClient: vi.fn(),
+  getOrCreateRoot: vi.fn(),
   uriRoot: vi.fn()
 }))
 

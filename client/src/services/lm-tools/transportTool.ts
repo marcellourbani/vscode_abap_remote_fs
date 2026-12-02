@@ -6,7 +6,7 @@
 import * as vscode from "vscode"
 import { registerToolWithRegistry } from "./toolRegistry"
 import { funWindow as window } from "../funMessenger"
-import { abapUri, getClient } from "../../adt/conections"
+import { abapUri, getOrCreateClient } from "../../adt/conections"
 import { logTelemetry } from "../telemetry"
 import { readTransports } from "../../views/transports"
 import { assertToolInvocationAuthorized } from "./toolGuard"
@@ -113,7 +113,7 @@ export class ManageTransportRequestsTool implements vscode.LanguageModelTool<IMa
         actualConnectionId = actualConnectionId.toLowerCase()
       }
 
-      const client = getClient(actualConnectionId)
+      const client = await getOrCreateClient(actualConnectionId)
 
       switch (action) {
         case "get_user_transports":

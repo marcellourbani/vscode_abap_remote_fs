@@ -14,7 +14,7 @@ import {
   Uri
 } from "vscode"
 import { funWindow as window } from "../../services/funMessenger"
-import { getClient } from "../../adt/conections"
+import { getOrCreateClient } from "../../adt/conections"
 import { AdtObjectFinder } from "../../adt/operations/AdtObjectFinder"
 import { AbapFsCommands } from "../../commands"
 import {
@@ -310,7 +310,7 @@ class AtcProvider implements TreeDataProvider<AtcNode> {
     showUi = true,
     onResults?: (objects: ResObject[]) => void
   ): Promise<string> {
-    const client = getClient(connectionId)
+    const client = await getOrCreateClient(connectionId)
     const { variant, checkVariant } = await getVariant(client, connectionId, overrideVariant)
     const system = await this.root.child(connectionId, checkVariant)
     await system.load(() => runInspectorByAdtUrl(uri, checkVariant, client), showUi, onResults)
@@ -329,7 +329,7 @@ class AtcProvider implements TreeDataProvider<AtcNode> {
     showUi = true,
     onResults?: (objects: ResObject[]) => void
   ): Promise<string> {
-    const client = getClient(uri.authority)
+    const client = await getOrCreateClient(uri.authority)
     const { variant, checkVariant } = await getVariant(client, uri.authority, overrideVariant)
     if (setvariant) setvariant(variant)
     const system = await this.root.child(uri.authority, checkVariant)

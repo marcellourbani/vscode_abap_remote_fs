@@ -1,5 +1,4 @@
 import type {
-  ADTClient,
   ActivationResult,
   InactiveObject,
   InactiveObjectElement,
@@ -9,9 +8,10 @@ import type {
 import { Uri, EventEmitter, workspace } from "vscode"
 import { type AbapObject } from "abapobject"
 import { isAbapFile, isAbapStat } from "abapfs"
-import { ADTSCHEME, getClient, getRoot } from "../conections"
+import { ADTSCHEME, getOrCreateClient, getOrCreateRoot, getRoot } from "../conections"
 import { IncludeProvider, IncludeService } from "../includes"
 import { caughtToString, createMutex } from "../../lib"
+import { formatKey } from "../../config"
 import {
   activateReferences,
   inactiveObjectRecords,
@@ -111,15 +111,17 @@ export class AdtObjectActivator {
   private emitter = new EventEmitter<ActivationEvent>()
   private mutex = createMutex()
 
-  constructor(
-    private client: ADTClient,
-    private connectionId: string
-  ) {}
+  constructor(private connectionId: string) {}
+
+  private client() {
+    return getOrCreateClient(this.connectionId, false)
+  }
 
   public static get(connId: string) {
+    connId = formatKey(connId)
     const instance = this.instances.get(connId)
     if (instance) return instance
-    const newinstance = new AdtObjectActivator(getClient(connId, false), connId)
+    const newinstance = new AdtObjectActivator(connId)
     this.instances.set(connId, newinstance)
     return newinstance
   }
@@ -129,7 +131,7 @@ export class AdtObjectActivator {
   }
 
   public async getInactiveObjects(): Promise<InactiveObjectElement[]> {
-    return objectsOf(await inactiveObjectRecords(this.client))
+    return objectsOf(await inactiveObjectRecords(await this.client()))
   }
 
   /**
@@ -143,6 +145,7 @@ export class AdtObjectActivator {
     editorSource?: string
   ): Promise<ActivationOutcome> {
     try {
+      await this.client()
       const verify = workspace
         .getConfiguration("abapfs")
         .get<boolean>("activation.experimentalVerification", false)
@@ -167,7 +170,7 @@ export class AdtObjectActivator {
     if (editorSource !== undefined && (await sourceDiffers(object, editorSource)))
       return { ok: false, summary: sourceMismatchSummary(object.name) }
     const clas = object.lockObject
-    const check = await unlistedChangedMethods(this.client, object)
+    const check = await unlistedChangedMethods(await this.client(), object)
     const unlisted = check?.methods || []
     if (unlisted.length && object.techName !== "main")
       return { ok: false, summary: unlistedMethodsSummary(clas.name, unlisted) }
@@ -185,13 +188,14 @@ export class AdtObjectActivator {
     if (!outcome.ok || !check || !unlisted.length) return outcome
 
     // with the class source active, SAP lists a method again once its source changes
-    if (!(await relistMethods(this.client, clas, uri, unlisted, check.source)))
+    if (!(await relistMethods(await this.client(), clas, uri, unlisted, check.source)))
       return { ok: false, summary: notRelistedSummary(clas.name, unlisted) }
     const relisted = await this.activateOnce(object, uri, main, false, true, false, false)
     if (!relisted.ok) return relisted
-    const left = await listedAmong(this.client, clas, unlisted)
+    const left = await listedAmong(await this.client(), clas, unlisted)
     if (left.length) return { ok: false, summary: notRelistedSummary(clas.name, left) }
-    const active = await this.client.statelessClone.getObjectSource(`${clas.path}/source/main`, {
+    const client = await this.client()
+    const active = await client.statelessClone.getObjectSource(`${clas.path}/source/main`, {
       version: "active"
     })
     if (!sameSource(active, check.source))
@@ -250,7 +254,7 @@ export class AdtObjectActivator {
 
   private async inactiveAfterActivation(objects: InactiveObject[]) {
     try {
-      const remaining = objectsOf(await inactiveObjectRecords(this.client))
+      const remaining = objectsOf(await inactiveObjectRecords(await this.client()))
       return remaining.filter(item =>
         objects.some(object => sameAdtUri(object["adtcore:uri"], item["adtcore:uri"]))
       )
@@ -287,7 +291,7 @@ export class AdtObjectActivator {
     })
 
     try {
-      const records = await inactiveObjectRecords(this.client)
+      const records = await inactiveObjectRecords(await this.client())
       const inactive = objectsOf(records)
       availableCount = inactive.length
 
@@ -313,7 +317,7 @@ export class AdtObjectActivator {
       }
 
       const result = await this.send(selectedObjects)
-      const remaining = await inactiveObjectRecords(this.client)
+      const remaining = await inactiveObjectRecords(await this.client())
       const stillInactive = among(objectsOf(remaining), selectedObjects)
       const activated = selectedObjects.filter(
         object =>
@@ -372,8 +376,8 @@ export class AdtObjectActivator {
     const related = await this.relatedInactive(object, main, records)
     if (related.length > 1) return this.activateRecords(related, interactive)
 
-    const result = await this.exclusive(() =>
-      this.client.activate(lockObject.name, lockObject.path, main?.["adtcore:uri"], true)
+    const result = await this.exclusive(async () =>
+      (await this.client()).activate(lockObject.name, lockObject.path, main?.["adtcore:uri"], true)
     )
     if (result.success) return { result, activated: [objectReference(lockObject)] }
 
@@ -399,7 +403,7 @@ export class AdtObjectActivator {
   /** The by-name activation does not need the list, so a failing list request is not fatal */
   private async inactiveRecordsIfAvailable() {
     try {
-      return await inactiveObjectRecords(this.client)
+      return await inactiveObjectRecords(await this.client())
     } catch (error) {
       logActivation(`Could not read inactive objects: ${caughtToString(error)}`)
       return []
@@ -436,13 +440,9 @@ export class AdtObjectActivator {
   private async programIncludeUris(programName: string) {
     if (!programName) return []
     try {
-      const structure = await this.client.statelessClone.nodeContents(
-        "PROG/P",
-        programName,
-        undefined,
-        undefined,
-        true
-      )
+      const structure = await (
+        await this.client()
+      ).statelessClone.nodeContents("PROG/P", programName, undefined, undefined, true)
       return structure.nodes
         .filter(node => node.OBJECT_TYPE === "PROG/I" && node.OBJECT_URI)
         .map(node => node.OBJECT_URI)
@@ -463,7 +463,7 @@ export class AdtObjectActivator {
     const objectUri = object["adtcore:uri"]
     if (object["adtcore:type"] !== "PROG/I") return
     try {
-      const node = await getRoot(this.connectionId).findByAdtUri(objectUri)
+      const node = await (await getOrCreateRoot(this.connectionId)).findByAdtUri(objectUri)
       if (!node || !isAbapFile(node.file)) return
       const uri = Uri.from({ scheme: ADTSCHEME, authority: this.connectionId, path: node.path })
       return (await this.mainProgram(node.file.object, uri))?.["adtcore:uri"]
@@ -504,11 +504,11 @@ export class AdtObjectActivator {
    */
   private async send(objects: InactiveObject[]): Promise<ActivationResult> {
     if (objects.every(object => object["adtcore:parentUri"]))
-      return this.exclusive(() => this.client.activate(objects))
+      return this.exclusive(async () => (await this.client()).activate(objects))
     const mains = await this.includeMainUris(objects)
     const activate = (useContext: (mainUri: string) => boolean) =>
-      this.exclusive(() =>
-        activateReferences(this.client, this.references(objects, mains, useContext))
+      this.exclusive(async () =>
+        activateReferences(await this.client(), this.references(objects, mains, useContext))
       )
     const inBatch = (mainUri: string) =>
       objects.some(object => sameAdtUri(object["adtcore:uri"], mainUri))
@@ -568,7 +568,7 @@ export class AdtObjectActivator {
   private async knownMainProgram(object: InactiveObject): Promise<MainInclude | undefined> {
     const objectUri = object["adtcore:uri"]
     try {
-      const node = await getRoot(this.connectionId).findByAdtUri(objectUri)
+      const node = await (await getOrCreateRoot(this.connectionId)).findByAdtUri(objectUri)
       if (!node || !isAbapFile(node.file)) return
       const service = IncludeService.get(this.connectionId)
       const current = service.current(node.path)

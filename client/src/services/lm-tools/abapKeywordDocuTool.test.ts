@@ -11,7 +11,7 @@ vi.mock("vscode", () => ({
     })
   }
 }))
-vi.mock("../../adt/conections", () => ({ getClient: vi.fn() }))
+vi.mock("../../adt/conections", () => ({ getOrCreateClient: vi.fn() }))
 vi.mock("../telemetry", () => ({ logTelemetry: vi.fn() }))
 vi.mock("./toolRegistry", () => ({
   registerToolWithRegistry: vi.fn(function () {
@@ -25,7 +25,7 @@ vi.mock("./abapKeywordDocu/keywordDocuAdt", () => ({
 
 import type { Mock } from "vitest"
 import { AbapKeywordDocuTool } from "./abapKeywordDocuTool"
-import { getClient } from "../../adt/conections"
+import { getOrCreateClient } from "../../adt/conections"
 import { getKeywordDocuRoute } from "./abapKeywordDocu/keywordDocuAdt"
 import {
   HITS_HTML,
@@ -56,7 +56,7 @@ describe("AbapKeywordDocuTool", () => {
     vi.clearAllMocks()
     client.searchKeywordDocu.mockReset()
     client.getKeywordDocuTopic.mockReset()
-    ;(getClient as Mock).mockReturnValue(client)
+    ;(getOrCreateClient as Mock).mockResolvedValue(client)
     ;(getKeywordDocuRoute as Mock).mockResolvedValue(ADT_ROUTE)
   })
 
@@ -72,7 +72,7 @@ describe("AbapKeywordDocuTool", () => {
   })
 
   test("reports connection lookup failures without checking discovery", async () => {
-    vi.mocked(getClient).mockImplementationOnce(() => {
+    vi.mocked(getOrCreateClient).mockImplementationOnce(() => {
       throw new Error("Not connected")
     })
     const text = await run({ connectionId: "dev100", keyword: "COND" })
@@ -83,7 +83,7 @@ describe("AbapKeywordDocuTool", () => {
   test("reports discovery failures without claiming the feature is unsupported", async () => {
     ;(getKeywordDocuRoute as Mock).mockRejectedValue(new Error("socket hang up"))
     const text = await run({ connectionId: "DEV100", keyword: "COND" })
-    expect(getClient).toHaveBeenCalledWith("dev100")
+    expect(getOrCreateClient).toHaveBeenCalledWith("dev100")
     expect(text).toContain("socket hang up")
     expect(text).toContain("support could not be checked")
     expect(searchKeywordDocu).not.toHaveBeenCalled()

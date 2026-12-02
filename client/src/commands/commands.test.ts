@@ -50,7 +50,7 @@ vi.mock("../services/funMessenger", () => ({
 
 vi.mock("../adt/conections", () => ({
   ADTSCHEME: "adt",
-  getClient: vi.fn(),
+  getOrCreateClient: vi.fn(),
   getRoot: vi.fn(),
   uriRoot: vi.fn(),
   getOrCreateRoot: vi.fn(),
@@ -202,7 +202,7 @@ vi.mock("../services/sapSystemInfo", () => ({
 
 import { currentUri, currentAbapFile, currentEditState, openObject, AdtCommands } from "./commands"
 import { funWindow as window } from "../services/funMessenger"
-import { ADTSCHEME, getRoot } from "../adt/conections"
+import { ADTSCHEME, getOrCreateRoot } from "../adt/conections"
 import { RemoteManager } from "../config"
 import { uriAbapFile } from "../adt/operations/AdtObjectFinder"
 import { isAbapFolder, isAbapFile } from "abapfs"
@@ -216,7 +216,6 @@ import * as __$mock_adt_operations_AdtObjectFinder from "../adt/operations/AdtOb
 import type { Mock, Mocked, MockedFunction } from "vitest"
 
 const mockWindow = window as Mocked<typeof window>
-const mockGetRoot = getRoot as MockedFunction<typeof getRoot>
 const mockUriAbapFile = uriAbapFile as MockedFunction<typeof uriAbapFile>
 
 function makeAdtUri(authority = "dev100", path = "/sap/bc/adt/programs/programs/ztest") {
@@ -440,7 +439,7 @@ describe("openObject", () => {
     const mockRoot = {
       findByAdtUri: vi.fn().mockResolvedValue({ file: mockFile, path: "/ztest" })
     }
-    mockGetRoot.mockReturnValue(mockRoot as any)
+    vi.mocked(getOrCreateRoot).mockResolvedValue(mockRoot as any)
     asMock(isAbapFolder).mockReturnValue(false)
     asMock(isAbapFile).mockReturnValue(false)
 
@@ -456,7 +455,7 @@ describe("openObject", () => {
         .mockResolvedValueOnce(null)
         .mockResolvedValueOnce({ file: {}, path: "/ztest" })
     }
-    mockGetRoot.mockReturnValue(mockRoot as any)
+    vi.mocked(getOrCreateRoot).mockResolvedValue(mockRoot as any)
     asMock(isAbapFolder).mockReturnValue(false)
     asMock(isAbapFile).mockReturnValue(false)
     ;(vscode.commands.executeCommand as Mock).mockResolvedValue(undefined)
@@ -475,7 +474,7 @@ describe("openObject", () => {
     const mockRoot = {
       findByAdtUri: vi.fn().mockResolvedValue({ file: mockPackageFile, path: "/devc/test" })
     }
-    mockGetRoot.mockReturnValue(mockRoot as any)
+    vi.mocked(getOrCreateRoot).mockResolvedValue(mockRoot as any)
     asMock(isAbapFolder).mockReturnValue(true)
     ;(mockPackageFile as any).object.type = PACKAGE
     asMock(isAbapFile).mockReturnValue(false)
@@ -494,7 +493,7 @@ describe("openObject", () => {
     const mockRoot = {
       findByAdtUri: vi.fn().mockResolvedValue(null)
     }
-    mockGetRoot.mockReturnValue(mockRoot as any)
+    vi.mocked(getOrCreateRoot).mockResolvedValue(mockRoot as any)
     ;(vscode.commands.executeCommand as Mock).mockResolvedValue(undefined)
 
     await expect(openObject("dev100", "/sap/bc/adt/programs/programs/nonexistent")).rejects.toThrow(
@@ -507,7 +506,7 @@ describe("openObject", () => {
     const mockRoot = {
       findByAdtUri: vi.fn().mockResolvedValue({ file: mockAbapFile, path: "/ztest" })
     }
-    mockGetRoot.mockReturnValue(mockRoot as any)
+    vi.mocked(getOrCreateRoot).mockResolvedValue(mockRoot as any)
     asMock(isAbapFolder).mockReturnValue(false)
     asMock(isAbapFile).mockReturnValue(true)
     const { createUri } = __$mock_adt_operations_AdtObjectFinder
@@ -527,7 +526,7 @@ describe("openObject", () => {
     const mockRoot = {
       findByAdtUri: vi.fn().mockResolvedValue({ file: mockAbapFile, path: "/msag/zmsag" })
     }
-    mockGetRoot.mockReturnValue(mockRoot as any)
+    vi.mocked(getOrCreateRoot).mockResolvedValue(mockRoot as any)
     asMock(isAbapFolder).mockReturnValue(false)
     asMock(isAbapFile).mockReturnValue(true)
     const { createUri } = __$mock_adt_operations_AdtObjectFinder

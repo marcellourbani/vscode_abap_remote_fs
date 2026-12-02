@@ -7,7 +7,7 @@ const mocks = vi.hoisted(() => ({
   runQuery: vi.fn()
 }))
 vi.mock("../../adt/conections", () => ({
-  getClient: () => ({
+  getOrCreateClient: async () => ({
     runQuery: mocks.runQuery,
     getObjectSource: mocks.source,
     statelessClone: { usageReferences: mocks.references }

@@ -1,5 +1,6 @@
 import {
   ADTClient,
+  session_types,
   type AdtLock,
   type TextElement,
   type TextElementsResult,
@@ -337,6 +338,8 @@ export async function updateTextElementsWithTransport(
   validateTextElements(textElements, category)
 
   let lockResult: LockResult | undefined
+  const previousStateful = connection.stateful
+  connection.stateful = session_types.stateful
 
   try {
     lockResult = await lockTextElements(connection, objectName, objectType)
@@ -379,5 +382,7 @@ export async function updateTextElementsWithTransport(
         .catch(() => undefined)
     }
     throw error
+  } finally {
+    connection.stateful = previousStateful
   }
 }

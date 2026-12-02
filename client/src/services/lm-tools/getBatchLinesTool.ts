@@ -9,7 +9,7 @@ import { funWindow as window } from "../funMessenger"
 import { getSearchService } from "../abapSearchService"
 import { abapUri } from "../../adt/conections"
 import { logTelemetry } from "../telemetry"
-import { getClient } from "../../adt/conections"
+import { getOrCreateClient } from "../../adt/conections"
 import { getOptimalObjectURI, resolveCorrectURI } from "./shared"
 import { assertToolInvocationAuthorized } from "./toolGuard"
 
@@ -114,7 +114,7 @@ export class GetBatchLinesTool implements vscode.LanguageModelTool<IBatchLinesPa
               }
             }
 
-            const client = getClient(finalConnectionId)
+            const client = await getOrCreateClient(finalConnectionId)
 
             let sourceContent = ""
             let uriUsed = ""

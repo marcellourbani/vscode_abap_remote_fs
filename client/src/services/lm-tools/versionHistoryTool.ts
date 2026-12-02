@@ -8,7 +8,7 @@ import { registerToolWithRegistry } from "./toolRegistry"
 import { getSearchService } from "../abapSearchService"
 import { logTelemetry } from "../telemetry"
 import { type Revision } from "abap-adt-api"
-import { getOrCreateRoot, getClient } from "../../adt/conections"
+import { getOrCreateRoot, getOrCreateClient } from "../../adt/conections"
 import { isAbapFile } from "abapfs"
 import { isAbapClassInclude } from "abapobject"
 import { assertToolInvocationAuthorized } from "./toolGuard"
@@ -196,7 +196,7 @@ export class VersionHistoryTool implements vscode.LanguageModelTool<IVersionHist
       throw new Error(`Could not load structure for: ${objectName}`)
     }
 
-    const client = getClient(connectionId.toLowerCase())
+    const client = await getOrCreateClient(connectionId.toLowerCase())
 
     let include: string | undefined
     let structure = obj.structure

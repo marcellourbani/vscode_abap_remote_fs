@@ -15,7 +15,7 @@ vi.mock("vscode", () => ({
   }
 }))
 
-vi.mock("../../adt/conections", () => ({ getClient: vi.fn() }))
+vi.mock("../../adt/conections", () => ({ getOrCreateClient: vi.fn() }))
 vi.mock("../telemetry", () => ({ logTelemetry: vi.fn() }))
 vi.mock("../abapCopilotLogger", () => ({ logCommands: { error: vi.fn() } }))
 vi.mock("./toolRegistry", () => ({
@@ -31,7 +31,7 @@ vi.mock("./toolGuard", () => ({
 }))
 
 import { ABAPTraceAnalysisTool } from "./traceAnalysisTool"
-import { getClient } from "../../adt/conections"
+import { getOrCreateClient } from "../../adt/conections"
 import { logTelemetry } from "../telemetry"
 import type { Mock } from "vitest"
 
@@ -52,7 +52,7 @@ describe("ABAPTraceAnalysisTool", () => {
   beforeEach(() => {
     tool = new ABAPTraceAnalysisTool()
     vi.clearAllMocks()
-    ;(getClient as Mock).mockReturnValue(mockClient)
+    ;(getOrCreateClient as Mock).mockResolvedValue(mockClient)
   })
 
   describe("prepareInvocation", () => {
@@ -121,7 +121,7 @@ describe("ABAPTraceAnalysisTool", () => {
       await tool
         .invoke(makeOptions({ action: "list_runs", connectionId: "DEV100" }), mockToken)
         .catch(() => {})
-      expect(getClient).toHaveBeenCalledWith("dev100")
+      expect(getOrCreateClient).toHaveBeenCalledWith("dev100")
     })
 
     it("throws when analyze_run has no traceId", async () => {
@@ -143,7 +143,7 @@ describe("ABAPTraceAnalysisTool", () => {
     })
 
     it("wraps client errors", async () => {
-      ;(getClient as Mock).mockImplementation(function () {
+      ;(getOrCreateClient as Mock).mockImplementation(function () {
         throw new Error("connection error")
       })
       await expect(

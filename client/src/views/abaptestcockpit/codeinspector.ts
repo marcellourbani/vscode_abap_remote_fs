@@ -1,6 +1,6 @@
 import { ADTClient, type AtcWorkList, isAdtError, isHttpError } from "abap-adt-api"
 import { Uri } from "vscode"
-import { getClient } from "../../adt/conections"
+import { getOrCreateClient } from "../../adt/conections"
 import { findAbapObject } from "../../adt/operations/AdtObjectFinder"
 import { extractPragmas } from "./functions"
 import { RemoteManager } from "../../config"
@@ -75,7 +75,7 @@ export const runInspector = async (uri: Uri, variant: string, client: ADTClient)
 }
 
 export const findingPragmas = async (connId: string, finding: AtcWLFinding) => {
-  const client = getClient(connId)
+  const client = await getOrCreateClient(connId)
   const response = await client.httpClient.request(finding.link.href)
   return extractPragmas(response.body)
 }

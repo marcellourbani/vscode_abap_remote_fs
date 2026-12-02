@@ -13,7 +13,7 @@ vi.mock("vscode", () => ({
 }))
 
 vi.mock("../../adt/conections", () => ({
-  getClient: vi.fn()
+  getOrCreateClient: vi.fn()
 }))
 
 vi.mock("../../adt/operations/AdtObjectFinder", () => ({
@@ -68,12 +68,12 @@ vi.mock("../../context", () => ({
 }))
 
 import { ATCDocumentation, type DocumentationItem } from "./documentation"
-import { getClient } from "../../adt/conections"
+import { getOrCreateClient } from "../../adt/conections"
 import { injectUrlHandler } from "../utilities"
 import { setContext } from "../../context"
 import type { MockedFunction } from "vitest"
 
-const mockGetClient = getClient as MockedFunction<typeof getClient>
+const mockGetClient = getOrCreateClient as MockedFunction<typeof getOrCreateClient>
 const mockInjectUrlHandler = injectUrlHandler as MockedFunction<typeof injectUrlHandler>
 const mockSetContext = setContext as MockedFunction<typeof setContext>
 
@@ -119,7 +119,7 @@ describe("ATCDocumentation.showDocumentation", () => {
     const mockClient = {
       atcDocumentation: vi.fn().mockResolvedValue({ body: "<html>doc</html>" })
     }
-    mockGetClient.mockReturnValue(mockClient as any)
+    mockGetClient.mockResolvedValue(mockClient as any)
     mockInjectUrlHandler.mockReturnValue("<injected><html>doc</html></injected>")
 
     const inst = ATCDocumentation.get()
@@ -140,7 +140,7 @@ describe("ATCDocumentation.showDocumentation", () => {
     const mockClient = {
       atcDocumentation: vi.fn().mockResolvedValue({ body: "<html/>" })
     }
-    mockGetClient.mockReturnValue(mockClient as any)
+    mockGetClient.mockResolvedValue(mockClient as any)
 
     const inst = ATCDocumentation.get()
     await inst.resolveWebviewView(panel as any, {} as any, {} as any)
@@ -165,7 +165,7 @@ describe("ATCDocumentation.resolveWebviewView", () => {
     const mockClient = {
       atcDocumentation: vi.fn().mockResolvedValue({ body: "" })
     }
-    mockGetClient.mockReturnValue(mockClient as any)
+    mockGetClient.mockResolvedValue(mockClient as any)
 
     const inst = ATCDocumentation.get()
     await inst.resolveWebviewView(panel as any, {} as any, {} as any)

@@ -16,7 +16,7 @@ vi.mock("vscode", () => ({
 }))
 
 vi.mock("../../adt/conections", () => ({
-  getClient: vi.fn(),
+  getOrCreateClient: vi.fn(),
   abapUri: vi.fn()
 }))
 vi.mock("../telemetry", () => ({ logTelemetry: vi.fn() }))
@@ -43,7 +43,7 @@ vi.mock("./toolGuard", () => ({
   })
 }))
 import { GetObjectByURITool } from "./getObjectByUriTool"
-import { getClient } from "../../adt/conections"
+import { getOrCreateClient } from "../../adt/conections"
 import { logTelemetry } from "../telemetry"
 import { funWindow as window } from "../funMessenger"
 import * as __$mock_shared from "./shared"
@@ -63,7 +63,7 @@ describe("GetObjectByURITool", () => {
   beforeEach(() => {
     tool = new GetObjectByURITool()
     vi.clearAllMocks()
-    ;(getClient as Mock).mockReturnValue(mockClient)
+    ;(getOrCreateClient as Mock).mockResolvedValue(mockClient)
     ;(window as any).activeTextEditor = undefined
   })
 
@@ -109,7 +109,7 @@ describe("GetObjectByURITool", () => {
         makeOptions({ uri: "/sap/bc/adt/programs/zprog", connectionId: "DEV100" }),
         mockToken
       )
-      expect(getClient).toHaveBeenCalledWith("dev100")
+      expect(getOrCreateClient).toHaveBeenCalledWith("dev100")
     })
 
     it("returns source content on success", async () => {

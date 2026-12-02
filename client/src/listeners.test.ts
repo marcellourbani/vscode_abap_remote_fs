@@ -40,7 +40,8 @@ vi.mock("./adt/conections", () => ({
   abapUri: vi.fn(function () {
     return false
   }),
-  getRoot: vi.fn()
+  getRoot: vi.fn(),
+  getOrCreateRoot: vi.fn()
 }))
 vi.mock("abapobject", () => vi.importActual("abapobject"))
 vi.mock("abapfs", () => ({ isAbapStat: vi.fn() }))
@@ -80,9 +81,78 @@ import {
   getSaveReason,
   clearSaveReason,
   listenersubscribers,
-  listener
+  listener,
+  setDocumentLock,
+  documentClosedListener
 } from "./listeners"
-import { TextDocumentSaveReason } from "vscode"
+import { TextDocumentSaveReason, type TextDocument } from "vscode"
+import { abapUri, getRoot, getOrCreateRoot, uriRoot } from "./adt/conections"
+
+describe("document lock initialization", () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    vi.mocked(abapUri).mockReturnValue(true)
+  })
+
+  afterEach(() => {
+    vi.mocked(abapUri).mockReturnValue(false)
+  })
+
+  const document = (isDirty: boolean) =>
+    ({
+      uri: { scheme: "adt", authority: "example", path: "/source" },
+      isDirty
+    }) as TextDocument
+
+  const root = () => ({
+    lockManager: {
+      requestLock: vi.fn().mockResolvedValue({ status: "locked" }),
+      requestUnlock: vi.fn().mockResolvedValue(undefined),
+      finalStatus: vi.fn().mockResolvedValue({ status: "unlocked" })
+    }
+  })
+
+  it("uses the existing root and file node when acquiring a document lock", async () => {
+    const connection = root()
+    vi.mocked(getRoot).mockReturnValue(connection as never)
+
+    await setDocumentLock(document(true))
+
+    expect(getRoot).toHaveBeenCalledWith("example")
+    expect(connection.lockManager.requestLock).toHaveBeenCalledWith("/source")
+    expect(getOrCreateRoot).not.toHaveBeenCalled()
+  })
+
+  it("does not initialize a missing root from a document event", async () => {
+    vi.mocked(getRoot).mockImplementationOnce(() => {
+      throw new Error("Not connected")
+    })
+
+    await expect(setDocumentLock(document(true))).rejects.toThrow("Not connected")
+
+    expect(getOrCreateRoot).not.toHaveBeenCalled()
+  })
+
+  it("uses only the existing connection when releasing a lock", async () => {
+    const connection = root()
+    vi.mocked(getRoot).mockReturnValue(connection as never)
+
+    await setDocumentLock(document(false))
+
+    expect(connection.lockManager.requestUnlock).toHaveBeenCalledWith("/source")
+    expect(getOrCreateRoot).not.toHaveBeenCalled()
+  })
+
+  it("does not initialize a connection when closing a document", async () => {
+    const connection = root()
+    vi.mocked(uriRoot).mockReturnValue(connection as never)
+
+    await documentClosedListener(document(false))
+
+    expect(getOrCreateRoot).not.toHaveBeenCalled()
+    expect(connection.lockManager.requestLock).not.toHaveBeenCalled()
+  })
+})
 
 describe("listeners.ts - save reason tracking", () => {
   beforeEach(() => {

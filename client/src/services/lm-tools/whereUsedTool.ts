@@ -9,7 +9,7 @@ import { getSearchService } from "../abapSearchService"
 import { normalizeUsageReferences } from "../whereUsedReferences"
 import { getOptimalObjectURI } from "./shared"
 import { logTelemetry } from "../telemetry"
-import { getClient } from "../../adt/conections"
+import { getOrCreateClient } from "../../adt/conections"
 import { assertToolInvocationAuthorized } from "./toolGuard"
 
 // ============================================================================
@@ -142,7 +142,7 @@ export class ABAPWhereUsedTool implements vscode.LanguageModelTool<IWhereUsedPar
       }
 
       // Get the client and object source for where-used analysis
-      const client = getClient(actualConnectionId)
+      const client = await getOrCreateClient(actualConnectionId)
 
       // Get object source to determine the main URL and perform where-used search
       let mainUrl = objectInfo.uri

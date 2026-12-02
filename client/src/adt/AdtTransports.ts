@@ -3,7 +3,7 @@ import { funWindow as window } from "../services/funMessenger"
 import { ADTClient, type TransportInfo } from "abap-adt-api"
 import { fieldOrder, withp } from "../lib"
 import { type TransportValidator } from "../api"
-import { uriRoot, getClient } from "./conections"
+import { uriRoot, getOrCreateClient } from "./conections"
 import { isAbapStat, isAbapFolder } from "abapfs"
 
 export interface TransportSelection {
@@ -334,7 +334,7 @@ export const selectTransportIfNeeded = async (uri: Uri) => {
       const { transport } = status
       if (transport) return trSel(transport)
       const path = isAbapFolder(file) ? file.object.path : file.object.contentsPath()
-      const client = getClient(uri.authority)
+      const client = await getOrCreateClient(uri.authority)
       const trsel = await selectTransport(path, "", client, false, transport)
       if (trsel.cancelled) throw new Error("Transport required")
       return trsel

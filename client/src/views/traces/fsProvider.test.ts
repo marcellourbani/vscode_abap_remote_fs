@@ -27,7 +27,7 @@ vi.mock("vscode", () => {
 })
 
 vi.mock("../../adt/conections", () => ({
-  getClient: vi.fn()
+  getOrCreateClient: vi.fn()
 }))
 
 vi.mock("./views", () => ({
@@ -40,7 +40,7 @@ vi.mock("./convertProfile", () => ({
 }))
 
 import { workspace, FileType, Uri, Disposable } from "vscode"
-import { getClient } from "../../adt/conections"
+import { getOrCreateClient } from "../../adt/conections"
 import { findRun } from "./views"
 import { convertRun, convertStatements } from "./convertProfile"
 import type { Mock } from "vitest"
@@ -57,7 +57,7 @@ const traceFs = registerCall?.[1]
 beforeEach(() => {
   // Clear mocks for per-test assertions but preserve module-load-time state
   ;(findRun as Mock).mockReset()
-  ;(getClient as Mock).mockReset()
+  ;(getOrCreateClient as Mock).mockReset()
   ;(convertRun as Mock).mockReset()
   ;(convertStatements as Mock).mockReset()
 })
@@ -76,7 +76,7 @@ describe("TraceFs", () => {
       const mockClient = {
         tracesHitList: vi.fn().mockResolvedValue({ entries: [] })
       }
-      ;(getClient as Mock).mockReturnValue(mockClient)
+      ;(getOrCreateClient as Mock).mockResolvedValue(mockClient)
       const fakeProfile = { startTime: 0, endTime: 1, nodes: [], samples: [], timeDeltas: [] }
       ;(convertRun as Mock).mockReturnValue(fakeProfile)
 
@@ -95,7 +95,7 @@ describe("TraceFs", () => {
       const mockClient = {
         tracesStatements: vi.fn().mockResolvedValue({ statements: [] })
       }
-      ;(getClient as Mock).mockReturnValue(mockClient)
+      ;(getOrCreateClient as Mock).mockResolvedValue(mockClient)
       const fakeProfile = { startTime: 0, endTime: 1, nodes: [], samples: [], timeDeltas: [] }
       ;(convertStatements as Mock).mockReturnValue(fakeProfile)
 
@@ -113,7 +113,7 @@ describe("TraceFs", () => {
       const fakeRun = { run: { id: "/trace/3" }, connId: "dev100", detailed: false }
       ;(findRun as Mock).mockResolvedValue(fakeRun)
       const mockClient = { tracesHitList: vi.fn().mockResolvedValue({ entries: [] }) }
-      ;(getClient as Mock).mockReturnValue(mockClient)
+      ;(getOrCreateClient as Mock).mockResolvedValue(mockClient)
       ;(convertRun as Mock).mockReturnValue({
         startTime: 0,
         endTime: 1,
@@ -138,7 +138,7 @@ describe("TraceFs", () => {
       const fakeRun = { run: { id: "/trace/stat" }, connId: "dev100", detailed: false }
       ;(findRun as Mock).mockResolvedValue(fakeRun)
       const mockClient = { tracesHitList: vi.fn().mockResolvedValue({ entries: [] }) }
-      ;(getClient as Mock).mockReturnValue(mockClient)
+      ;(getOrCreateClient as Mock).mockResolvedValue(mockClient)
       const fakeProfile = { data: "test" }
       ;(convertRun as Mock).mockReturnValue(fakeProfile)
 

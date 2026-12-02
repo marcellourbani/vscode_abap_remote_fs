@@ -12,12 +12,12 @@ import {
 import { TraceRunItem, findRun } from "./views"
 import { convertRun, convertStatements } from "./convertProfile"
 import { type TraceRun } from "abap-adt-api/build/api/tracetypes"
-import { getClient } from "../../adt/conections"
+import { getOrCreateClient } from "../../adt/conections"
 
 const adtProfileId = (uri: Uri) => uri.path.replace(/\.cpuprofile/, "")
 
 const loadProfile = async (uri: Uri, run: TraceRunItem) => {
-  const client = getClient(uri.authority)
+  const client = await getOrCreateClient(uri.authority)
   const id = adtProfileId(uri)
   if (run.detailed) {
     const statements = await client.tracesStatements(id, {
