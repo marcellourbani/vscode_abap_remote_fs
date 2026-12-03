@@ -252,6 +252,39 @@ describe("ActivateTool", () => {
       })
     })
 
+    test("does not report unverified objects as activated after relogin", async () => {
+      const summary = "Login successful. Please retry the operation."
+      vi.mocked(AdtObjectActivator.get).mockReturnValue({
+        activateMultiple: vi.fn().mockResolvedValue({
+          ok: false,
+          summary,
+          activationStateUnknown: true,
+          selectedObjects: [inactiveObject],
+          stillInactiveObjects: [],
+          relatedStillInactive: [],
+          notInactiveUris: []
+        })
+      } as never)
+
+      const result = await tool.invoke(
+        {
+          input: {
+            action: "activate",
+            connectionId: "dev100",
+            urls: ["adt://dev100/sap/bc/adt/programs/includes/ztest_i01"]
+          }
+        } as any,
+        mockToken
+      )
+
+      expect(JSON.parse((result as any).content[0].value)).toMatchObject({
+        status: "failed",
+        summary,
+        activationStateUnknown: true,
+        activatedObjects: []
+      })
+    })
+
     test("rejects activation URLs for another connection", async () => {
       await expect(
         tool.invoke(

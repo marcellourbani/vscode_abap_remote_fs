@@ -24,7 +24,7 @@ import {
   trSel
 } from "../adt/AdtTransports"
 import { LocalFsProvider } from "./LocalFsProvider"
-import { isHttpError } from "abap-adt-api"
+import { isAuthenticationFailure } from "abap-adt-api"
 import { ReloginError } from "abapfs"
 import { funWindow as window } from "../services/funMessenger"
 import { type AbapObject } from "abapobject"
@@ -92,7 +92,7 @@ async function localTransportSelection(uri: Uri, node: AbapFile) {
 }
 
 export class FsProvider implements FileSystemProvider {
-  private overwriteRejected = new Set<string>()
+  private interruptedWrites = new Map<string, number>()
   private static instance: FsProvider
   // private editorContentCache = new Map<string, string>() // Track editor content to prevent server overwrites
   private localProvider: LocalFsProvider
@@ -287,13 +287,8 @@ export class FsProvider implements FileSystemProvider {
       "Overwrite",
       "Cancel"
     )
-    if (choice === "Overwrite") this.overwriteRejected.delete(uri.toString())
-    else {
-      this.overwriteRejected.add(uri.toString())
-      throw new Error(
-        `Save cancelled because the file changed during relogin. Change time before relogin`
-      )
-    }
+    if (choice !== "Overwrite")
+      throw new Error("Save cancelled because the SAP object changed after the session expired.")
   }
 
   private async writewithRelogin(
@@ -303,26 +298,25 @@ export class FsProvider implements FileSystemProvider {
     content: string,
     transportId?: string
   ) {
-    const previousChangeTime = node.mtime
+    const key = uri.toString()
     const lock = root.lockManager.lockStatus(uri.path)
     if (lock.status !== "locked") throw new Error("File is not locked")
-    try {
-      if (this.overwriteRejected.has(uri.toString())) await this.askOverwrite(uri)
-      await node.write(content.toString(), lock.LOCK_HANDLE, transportId)
-    } catch (error) {
-      if (isHttpError(error) && error.status >= 400 && error.status < 500) {
-        log(`Error writing file ${uri.toString()}\n${caughtToString(error)}\nAttempting relogin`)
-        await root.lockManager.relogin().catch(e => {
-          if (!ReloginError.isReloginError(e)) throw e
-        })
-        await node.stat()
-        if (node.mtime !== previousChangeTime) await this.askOverwrite(uri)
-        const newlock = await root.lockManager.requestLock(uri.path)
-        if (newlock.status !== "locked") throw new Error("File is not locked after relogin")
-        await node.write(content.toString(), newlock.LOCK_HANDLE, transportId)
-      } else throw error
-      this.overwriteRejected.delete(uri.toString())
+    const interruptedAt = this.interruptedWrites.get(key)
+    if (interruptedAt !== undefined) {
+      await node.stat(true)
+      if (node.mtime !== interruptedAt) await this.askOverwrite(uri)
     }
+    const previousChangeTime = node.mtime
+    try {
+      await node.write(content, lock.LOCK_HANDLE, transportId)
+    } catch (error) {
+      if (isAuthenticationFailure(error)) {
+        this.interruptedWrites.set(key, previousChangeTime)
+        await root.lockManager.relogin()
+      }
+      throw error
+    }
+    this.interruptedWrites.delete(key)
     await root.lockManager.requestUnlock(uri.path, true)
   }
 
@@ -367,7 +361,7 @@ export class FsProvider implements FileSystemProvider {
       if (intent) TransportIntentService.get().fail(intent.intentId, e, resolvedTransport)
       log(`Error writing file ${uri.toString()}\n${caughtToString(e)}`)
       // Clean up lock if we acquired it and write failed
-      if (needUnlocking)
+      if (needUnlocking && !ReloginError.isReloginError(e))
         await getOrCreateRoot(uri.authority)
           .then(r => r.lockManager.requestUnlock(uri.path, true))
           .catch(() => undefined)

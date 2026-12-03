@@ -86,6 +86,9 @@ vi.mock("../lib", () => ({
 }))
 
 vi.mock("abapfs", () => ({
+  ReloginError: {
+    isReloginError: (error: unknown) => error instanceof Error && error.name === "ReloginError"
+  },
   isAbapFile: vi.fn(function () {
     return false
   }),
@@ -138,8 +141,10 @@ vi.mock("./LocalFsProvider", () => {
   return { LocalFsProvider }
 })
 
-vi.mock("abap-adt-api", () => ({ isHttpError: vi.fn() }))
-vi.mock("abapfs/src/lockManager", () => ({ ReloginError: { isReloginError: vi.fn() } }))
+vi.mock("abap-adt-api", () => ({
+  isAuthenticationFailure: (error: unknown) =>
+    error instanceof Error && error.name === "SessionExpired"
+}))
 vi.mock("../services/funMessenger", () => ({
   funWindow: {
     showInformationMessage: vi.fn(),
@@ -155,6 +160,7 @@ const LocalFsProvider = _LocalFsProvider as unknown as Mocked<typeof _LocalFsPro
 import * as vscode from "vscode"
 import * as __$mock_adt_conections from "../adt/conections"
 import * as __$mock_abapfs from "abapfs"
+import { funWindow } from "../services/funMessenger"
 import type { Mocked, Mock } from "vitest"
 
 const makeUri = (path = "/test", scheme = "adt", authority = "host") =>
@@ -392,10 +398,12 @@ describe("FsProvider", () => {
     function writableRoot() {
       const node = {
         mtime: 1,
+        stat: vi.fn().mockResolvedValue(undefined),
         object: { contentsPath: vi.fn(() => "/object/source/main") },
         write: vi.fn().mockResolvedValue(undefined)
       }
       const lockManager = {
+        relogin: vi.fn(),
         finalStatus: vi.fn().mockResolvedValue({ status: "unlocked" }),
         requestLock: vi.fn().mockResolvedValue({ status: "locked", LOCK_HANDLE: "HANDLE" }),
         lockStatus: vi.fn(() => ({ status: "locked", LOCK_HANDLE: "HANDLE" })),
@@ -409,6 +417,35 @@ describe("FsProvider", () => {
         }
       }
     }
+
+    it("does not replay an expired write and checks for changes on manual retry", async () => {
+      const { root, node } = writableRoot()
+      vi.mocked(__$mock_adt_conections.getOrCreateRoot).mockResolvedValue(root as never)
+      vi.mocked(__$mock_abapfs.isAbapFile).mockReturnValue(true)
+      const expired = new Error("Session expired (403)")
+      expired.name = "SessionExpired"
+      node.write.mockRejectedValueOnce(expired)
+      const recovered = new Error("Login successful. Please retry the operation.")
+      recovered.name = "ReloginError"
+      root.lockManager.relogin.mockRejectedValueOnce(recovered)
+      const instance = FsProvider.get(context)
+      const uri = makeUri()
+      const content = Buffer.from("REPORT ztest.")
+
+      await expect(instance.writeFile(uri, content)).rejects.toThrow("Please retry")
+      expect(root.lockManager.relogin).toHaveBeenCalledOnce()
+      expect(node.write).toHaveBeenCalledOnce()
+      expect(root.lockManager.requestUnlock).not.toHaveBeenCalled()
+
+      node.mtime = 2
+      vi.mocked(funWindow.showWarningMessage).mockResolvedValueOnce(undefined)
+      await expect(instance.writeFile(uri, content)).rejects.toThrow("Save cancelled")
+      expect(node.write).toHaveBeenCalledOnce()
+
+      vi.mocked(funWindow.showWarningMessage).mockResolvedValueOnce("Overwrite" as never)
+      await instance.writeFile(uri, content)
+      expect(node.write).toHaveBeenCalledTimes(2)
+    })
 
     it("preserves the interactive picker when there is no matching intent", async () => {
       const { root, node } = writableRoot()
