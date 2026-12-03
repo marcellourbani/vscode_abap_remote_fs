@@ -217,8 +217,22 @@ export class ReplaceStringInAbapObjectTool implements vscode.LanguageModelTool<I
     options: vscode.LanguageModelToolInvocationPrepareOptions<IReplaceStringParams>,
     _token: vscode.CancellationToken
   ) {
-    const name = options.input.fileUri?.split("/").pop() || options.input.fileUri
-    return { invocationMessage: `Editing ${name}` }
+    const { fileUri, oldString, newString, transportChoice } = options.input
+    const name = fileUri?.split("/").pop() || fileUri
+    const preview = (text: string | undefined) => {
+      const value = text ?? ""
+      return value.length > 200 ? `${value.slice(0, 200)}...` : value
+    }
+    const confirmationMessages = {
+      title: "Replace String in ABAP Object",
+      message: new vscode.MarkdownString(
+        `Modify ABAP source and save it to SAP: \`${fileUri}\`` +
+          `\n\nReplace (${(oldString ?? "").length} chars):\n\`\`\`\n${preview(oldString)}\n\`\`\`` +
+          `\nWith (${(newString ?? "").length} chars):\n\`\`\`\n${preview(newString)}\n\`\`\`` +
+          (transportChoice ? `\n\nTransport: \`${transportChoice.type}\`` : "")
+      )
+    }
+    return { invocationMessage: `Editing ${name}`, confirmationMessages }
   }
 
   async invoke(

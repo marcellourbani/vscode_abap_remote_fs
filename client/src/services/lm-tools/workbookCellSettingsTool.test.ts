@@ -14,6 +14,9 @@ vi.mock("vscode", () => {
       return { text }
     }),
     NotebookCellKind: { Markup: 1, Code: 2 },
+    MarkdownString: class {
+      constructor(public value: string) {}
+    },
     NotebookEdit: {
       updateCellMetadata: vi.fn((index: number, meta: any) => ({ index, meta }))
     },
@@ -139,6 +142,17 @@ describe("WorkbookCellSettingsTool", () => {
     expect(await msg({ filePath: "/x/t.sapwb", cells: [{ index: 1 }] })).toBe(
       "Updating settings of 1 cell(s) in t.sapwb"
     )
+  })
+
+  test("prepareInvocation returns confirmationMessages for read and update", async () => {
+    const conf = async (input: any) =>
+      ((await tool.prepareInvocation({ input } as any, {} as any)) as any).confirmationMessages
+    const read = await conf({ filePath: "/x/t.sapwb" })
+    expect(read.title).toBe("Read Workbook Cell Settings")
+    expect(read.message.value).toContain("`t.sapwb`")
+    const upd = await conf({ filePath: "/x/t.sapwb", cells: [{ index: 1 }] })
+    expect(upd.title).toBe("Update Workbook Cell Settings")
+    expect(upd.message.value).toContain("1 cell(s)")
   })
 
   test("read: every cell with its settings, nothing changed", async () => {

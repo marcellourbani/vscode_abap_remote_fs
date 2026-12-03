@@ -19,8 +19,15 @@ export class BuildTestIndexDocxTool implements vscode.LanguageModelTool<IBuildTe
     options: vscode.LanguageModelToolInvocationPrepareOptions<IBuildTestIndexDocxParameters>,
     _token: vscode.CancellationToken
   ) {
+    const confirmationMessages = {
+      title: "Build Test Index Document",
+      message: new vscode.MarkdownString(
+        `Build test-case index document (docx) for program: \`${String(options.input.program ?? "").slice(0, 200)}\``
+      )
+    }
     return {
-      invocationMessage: `Building test-case index document for ${options.input.program}`
+      invocationMessage: `Building test-case index document for ${options.input.program}`,
+      confirmationMessages
     }
   }
 

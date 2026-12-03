@@ -146,8 +146,19 @@ export class ABAPFSDocumentationTool implements vscode.LanguageModelTool<IDocume
         break
     }
 
+    const target =
+      action === "get_settings" || action === "search_settings" ? "settings" : "documentation"
+    const detail = action?.startsWith("search_")
+      ? `search for: \`${searchQuery}\``
+      : `read lines ${startLine}-${startLine + lineCount - 1}`
+    const confirmationMessages = {
+      title: "ABAP FS Documentation",
+      message: new vscode.MarkdownString(`ABAP FS ${target}: ${detail}`)
+    }
+
     return {
-      invocationMessage: message
+      invocationMessage: message,
+      confirmationMessages
     }
   }
 

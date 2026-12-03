@@ -38,7 +38,16 @@ export class BuildTestIndexTool implements vscode.LanguageModelTool<IBuildTestIn
     options: vscode.LanguageModelToolInvocationPrepareOptions<IBuildTestIndexParameters>,
     _token: vscode.CancellationToken
   ) {
-    return { invocationMessage: `Rebuilding test-case index for ${options.input.program}` }
+    const { program, sourceSnapshot, skipWorkflowValidation } = options.input
+    const confirmationMessages = {
+      title: "Build Test Index",
+      message: new vscode.MarkdownString(
+        `Rebuild test-case index for program: \`${program}\`` +
+          (sourceSnapshot ? ` (source snapshot: \`${sourceSnapshot.slice(0, 200)}\`)` : "") +
+          (skipWorkflowValidation ? " (workflow validation bypassed)" : "")
+      )
+    }
+    return { invocationMessage: `Rebuilding test-case index for ${program}`, confirmationMessages }
   }
 
   async invoke(

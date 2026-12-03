@@ -12,7 +12,13 @@ import { getTestingAgentReadiness } from "../subagentRegistry"
 
 export class GetTestFolderTool implements vscode.LanguageModelTool<Record<string, never>> {
   async prepareInvocation() {
-    return { invocationMessage: "Getting configured SAP testing folder" }
+    const confirmationMessages = {
+      title: "Get SAP Testing Folder",
+      message: new vscode.MarkdownString(
+        "Get the configured SAP testing folder and check that it is open in the workspace"
+      )
+    }
+    return { invocationMessage: "Getting configured SAP testing folder", confirmationMessages }
   }
 
   async invoke(

@@ -74,7 +74,8 @@ export class ExecuteDataQueryTool implements vscode.LanguageModelTool<IExecuteDa
     options: vscode.LanguageModelToolInvocationPrepareOptions<IExecuteDataQueryParameters>,
     _token: vscode.CancellationToken
   ) {
-    const { data, displayMode, webviewId } = options.input
+    const { data, displayMode, webviewId, sql, connectionId, title, maxRows, filePath, fileType } =
+      options.input
     validateDataQueryInput(options.input)
 
     const action = webviewId
@@ -86,11 +87,27 @@ export class ExecuteDataQueryTool implements vscode.LanguageModelTool<IExecuteDa
     if (displayMode === "ui") {
       msg = `${action} and displaying results in ${webviewId ? "existing" : "new"} webview...`
     } else if (displayMode === "download_to_file") {
-      msg = `${action} and writing results to ${options.input.filePath} (${options.input.fileType})...`
+      msg = `${action} and writing results to ${filePath} (${fileType})...`
     } else {
       msg = `${action} and returning specific rows internally...`
     }
-    return { invocationMessage: msg }
+    const truncate = (s: string) => (s.length > 200 ? `${s.slice(0, 200)}...` : s)
+    const parts = [`Data query (${displayMode}): ${action}`]
+    if (sql) parts.push(`SQL: \`${truncate(sql)}\``)
+    if (data)
+      parts.push(`Data: ${data.columns?.length ?? 0} columns, ${data.values?.length ?? 0} rows`)
+    if (connectionId) parts.push(`Connection: \`${connectionId}\``)
+    if (webviewId) parts.push(`Webview: \`${webviewId}\``)
+    if (title) parts.push(`Title: \`${truncate(title)}\``)
+    if (maxRows) parts.push(`Max rows: ${maxRows}`)
+    if (displayMode === "download_to_file") {
+      parts.push(`File: \`${filePath}\` (${fileType})`)
+    }
+    const confirmationMessages = {
+      title: "Execute Data Query",
+      message: new vscode.MarkdownString(parts.join("\n\n"))
+    }
+    return { invocationMessage: msg, confirmationMessages }
   }
 
   async invoke(

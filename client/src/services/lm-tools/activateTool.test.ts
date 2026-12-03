@@ -25,6 +25,9 @@ vi.mock("vscode", () => ({
   LanguageModelToolResult: vi.fn(function (content: any[]) {
     return { content }
   }),
+  MarkdownString: vi.fn(function (value: string) {
+    return { value }
+  }),
   window: {
     createOutputChannel: vi.fn(function () {
       return {
@@ -285,10 +288,26 @@ describe("ActivateTool", () => {
       )
 
       expect((result as any).invocationMessage).toContain("Activating 2 object(s)")
+      const confirmation = (result as any).confirmationMessages
+      expect(confirmation.title).toBe("Activate ABAP Objects")
+      expect(confirmation.message.value).toContain("2 object(s)")
+      expect(confirmation.message.value).toContain("dev100")
       expect(getClient).not.toHaveBeenCalled()
       expect(getOrCreateClient).not.toHaveBeenCalled()
       expect(getOrCreateRoot).not.toHaveBeenCalled()
       expect(AdtObjectActivator.get).not.toHaveBeenCalled()
+    })
+
+    test("returns confirmation for get_inactive_objects", () => {
+      const result = tool.prepareInvocation!(
+        { input: { action: "get_inactive_objects", connectionId: "dev100", regex: "^Z" } } as any,
+        mockToken
+      )
+
+      const confirmation = (result as any).confirmationMessages
+      expect(confirmation.title).toBe("List Inactive ABAP Objects")
+      expect(confirmation.message.value).toContain("dev100")
+      expect(confirmation.message.value).toContain("^Z")
     })
 
     test("prepares inactive-object listing without a client or login", () => {

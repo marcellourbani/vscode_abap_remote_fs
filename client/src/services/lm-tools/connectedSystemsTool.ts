@@ -35,8 +35,13 @@ export class ConnectedSystemsTool implements vscode.LanguageModelTool<IConnected
     _options: vscode.LanguageModelToolInvocationPrepareOptions<IConnectedSystemsParameters>,
     _token: vscode.CancellationToken
   ) {
+    const confirmationMessages = {
+      title: "Get Connected SAP Systems",
+      message: new vscode.MarkdownString("List SAP systems currently connected in VS Code")
+    }
     return {
-      invocationMessage: "Getting list of connected SAP systems..."
+      invocationMessage: "Getting list of connected SAP systems...",
+      confirmationMessages
     }
   }
 

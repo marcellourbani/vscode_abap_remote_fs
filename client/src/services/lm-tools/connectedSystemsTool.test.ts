@@ -59,6 +59,7 @@ describe("ConnectedSystemsTool", () => {
     it("returns invocation message", async () => {
       const result = await tool.prepareInvocation(makeOptions(), mockToken)
       expect(result.invocationMessage).toContain("connected SAP systems")
+      expect(result.confirmationMessages.title).toBe("Get Connected SAP Systems")
     })
   })
 

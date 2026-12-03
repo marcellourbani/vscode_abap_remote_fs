@@ -5,7 +5,16 @@ import { assertToolInvocationAuthorized } from "./toolGuard"
 
 export class SapTestSetupTool implements vscode.LanguageModelTool<Record<string, never>> {
   async prepareInvocation() {
-    return { invocationMessage: "Discovering ABAP FS SAP Testing Factory and how to enable it" }
+    const confirmationMessages = {
+      title: "SAP Testing Setup",
+      message: new vscode.MarkdownString(
+        "Discover the ABAP FS SAP Testing Factory and how to enable it"
+      )
+    }
+    return {
+      invocationMessage: "Discovering ABAP FS SAP Testing Factory and how to enable it",
+      confirmationMessages
+    }
   }
 
   async invoke(

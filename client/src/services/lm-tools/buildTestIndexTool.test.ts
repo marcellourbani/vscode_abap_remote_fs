@@ -11,6 +11,9 @@ vi.mock("vscode", () => ({
   },
   LanguageModelTextPart: class {
     constructor(public text: string) {}
+  },
+  MarkdownString: class {
+    constructor(public value: string) {}
   }
 }))
 vi.mock("./toolRegistry", () => ({ registerToolWithRegistry: vi.fn() }))
@@ -47,6 +50,31 @@ beforeEach(() => {
     warnings: []
   })
   vi.mocked(buildTestIndexDocx).mockResolvedValue("/testing/_index.docx")
+})
+
+describe("BuildTestIndexTool prepareInvocation", () => {
+  const prepare = (input: Partial<IBuildTestIndexParameters>) =>
+    new BuildTestIndexTool().prepareInvocation(
+      {
+        input: { program: "PROGRAM", ...input }
+      } as vscode.LanguageModelToolInvocationPrepareOptions<IBuildTestIndexParameters>,
+      {} as vscode.CancellationToken
+    )
+
+  it("returns confirmation messages", async () => {
+    const r = await prepare({})
+    expect(r.confirmationMessages.title).toBe("Build Test Index")
+    expect((r.confirmationMessages.message as unknown as { value: string }).value).toContain(
+      "PROGRAM"
+    )
+  })
+
+  it("mentions snapshot and bypass", async () => {
+    const r = await prepare({ sourceSnapshot: "snap", ...bypass })
+    const value = (r.confirmationMessages.message as unknown as { value: string }).value
+    expect(value).toContain("snap")
+    expect(value).toContain("bypassed")
+  })
 })
 
 describe("BuildTestIndexTool workflow validation", () => {

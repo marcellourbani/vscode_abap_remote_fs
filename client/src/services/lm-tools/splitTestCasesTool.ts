@@ -19,9 +19,14 @@ export class SplitTestCasesTool implements vscode.LanguageModelTool<ISplitTestCa
     options: vscode.LanguageModelToolInvocationPrepareOptions<ISplitTestCasesParameters>,
     _token: vscode.CancellationToken
   ) {
-    return {
-      invocationMessage: `Splitting test cases from ${options.input.sourcePath}`
+    const { sourcePath } = options.input
+    const confirmationMessages = {
+      title: "Split Test Cases",
+      message: new vscode.MarkdownString(
+        `Split test cases from source file: \`${sourcePath}\` (the aggregate source file will be deleted)`
+      )
     }
+    return { invocationMessage: `Splitting test cases from ${sourcePath}`, confirmationMessages }
   }
 
   async invoke(

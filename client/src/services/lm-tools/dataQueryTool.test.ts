@@ -460,6 +460,45 @@ describe("ExecuteDataQueryTool - prepareInvocation validation", () => {
       ).resolves.toBeDefined()
     })
   })
+
+  describe("confirmationMessages", () => {
+    it("describes internal query", async () => {
+      const r: any = await tool.prepareInvocation(
+        makeOptions({
+          sql: "SELECT * FROM mara",
+          displayMode: "internal",
+          connectionId: "dev",
+          rowRange: { start: 0, end: 10 }
+        }),
+        mockToken
+      )
+      expect(r.confirmationMessages.title).toBe("Execute Data Query")
+      expect(r.confirmationMessages.message.text).toContain("SELECT * FROM mara")
+      expect(r.confirmationMessages.message.text).toContain("dev")
+    })
+
+    it("describes ui mode with webview", async () => {
+      const r: any = await tool.prepareInvocation(
+        makeOptions({ displayMode: "ui", webviewId: "wv1" }),
+        mockToken
+      )
+      expect(r.confirmationMessages.message.text).toContain("wv1")
+    })
+
+    it("describes download target", async () => {
+      const r: any = await tool.prepareInvocation(
+        makeOptions({
+          displayMode: "download_to_file",
+          filePath: "C:/tmp/mara",
+          fileType: "csv",
+          data: { columns: [{ name: "MATNR", type: "C" }], values: [{ MATNR: "1" }] }
+        }),
+        mockToken
+      )
+      expect(r.confirmationMessages.message.text).toContain("C:/tmp/mara")
+      expect(r.confirmationMessages.message.text).toContain("1 columns, 1 rows")
+    })
+  })
 })
 
 describe("ExecuteDataQueryTool - download_to_file invoke", () => {
