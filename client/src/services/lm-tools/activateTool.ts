@@ -120,14 +120,15 @@ export class ActivateTool implements LanguageModelTool<ActivateInput> {
 
   private async activationResult(result: MultipleActivationResult, connectionId: string) {
     const remainingUris = new Set(result.stillInactiveObjects.map(object => object["adtcore:uri"]))
-    const activatedObjects = result.selectedObjects.filter(
-      object => !remainingUris.has(object["adtcore:uri"])
-    )
+    const activatedObjects = result.activationStateUnknown
+      ? []
+      : result.selectedObjects.filter(object => !remainingUris.has(object["adtcore:uri"]))
 
     return this.result({
       action: "activate",
       status: result.ok ? "success" : "failed",
       summary: result.summary,
+      ...(result.activationStateUnknown ? { activationStateUnknown: true } : {}),
       activatedObjects: await Promise.all(
         activatedObjects.map(object => this.formatObject(object, connectionId))
       ),

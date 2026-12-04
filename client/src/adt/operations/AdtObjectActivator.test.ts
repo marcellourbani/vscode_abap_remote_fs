@@ -47,6 +47,9 @@ vi.mock("../conections", () => ({
 }))
 
 vi.mock("abapfs", () => ({
+  ReloginError: {
+    isReloginError: (error: unknown) => error instanceof Error && error.name === "ReloginError"
+  },
   isAbapFile: vi.fn(function (file: any) {
     return !!file?.object
   }),
@@ -93,6 +96,9 @@ vi.mock("../../lib", () => ({
 
 vi.mock("abap-adt-api", () => ({
   isAdtError: vi.fn(),
+  isAuthenticationFailure: vi.fn(
+    (error: unknown) => error instanceof Error && error.name === "SessionExpired"
+  ),
   session_types: { stateful: "stateful" }
 }))
 
@@ -207,6 +213,7 @@ describe("AdtObjectActivator", () => {
     mockRoot = {
       findByAdtUri: vi.fn().mockResolvedValue(undefined),
       getNode: vi.fn(),
+      lockManager: { relogin: vi.fn() },
       service: { invalidateStructCache: vi.fn() }
     }
     mockGetRoot.mockReturnValue(mockRoot)
@@ -230,6 +237,38 @@ describe("AdtObjectActivator", () => {
     expect(instance).toBeDefined()
     expect(instance).toBeInstanceOf(AdtObjectActivator)
   })
+
+  it.each([false, true])(
+    "recovers an expired activation without resending it (batch: %s)",
+    async batch => {
+      const expired = new Error("Session expired (403)")
+      expired.name = "SessionExpired"
+      mockClient.activate.mockRejectedValueOnce(expired).mockResolvedValueOnce(success)
+      const summary = "Login successful. Please retry the operation."
+      const recovered = new Error(summary)
+      recovered.name = "ReloginError"
+      mockRoot.lockManager.relogin.mockRejectedValueOnce(recovered)
+      const activator = AdtObjectActivator.get("testconn")
+      const activate = () => {
+        if (batch) {
+          mockClient.inactiveObjects.mockResolvedValueOnce([{ object: inactiveObject }])
+          return activator.activateMultiple(false, [includeUri])
+        }
+        const object = abapObject({ name: "ZTEST", type: "PROG/P", path: programUri })
+        return activator.activate(object, vsUri(programUri), false)
+      }
+
+      const result = await activate()
+      expect(result).toMatchObject({ ok: false, summary })
+      if (batch) expect(result).toMatchObject({ activationStateUnknown: true })
+      expect(mockRoot.lockManager.relogin).toHaveBeenCalledOnce()
+      expect(mockClient.activate).toHaveBeenCalledOnce()
+
+      expect(await activate()).toMatchObject({ ok: true })
+      expect(mockClient.activate).toHaveBeenCalledTimes(2)
+      expect(mockRoot.lockManager.relogin).toHaveBeenCalledOnce()
+    }
+  )
 
   it("get() returns the same instance for same connId", () => {
     const a = AdtObjectActivator.get("conn1")
