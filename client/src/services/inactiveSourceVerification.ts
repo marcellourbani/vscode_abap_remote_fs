@@ -1,15 +1,22 @@
+import { normalizeAbapWhitespace } from "../lib/abapWhitespace"
+
 const VERIFY_ATTEMPTS = 10
 const VERIFY_DELAY_MS = 1000
 
 const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, ms))
 
-const normalizeSource = (source: string) =>
-  source
-    .replace(/\r\n/g, "\n")
-    .replace(/[ \t]+$/gm, "")
-    .replace(/\n+$/, "")
+export const normalizeSource = (source: string) => {
+  const normalized = source.replace(/\r\n/g, "\n")
+  try {
+    return normalizeAbapWhitespace("zsource.prog.abap", normalized, "trailing")
+  } catch {
+    // Source can also be non-ABAP or incomplete. Never hide a difference if tokenization fails.
+    return normalized
+  }
+}
 
-const sameSource = (left: string, right: string) => normalizeSource(left) === normalizeSource(right)
+export const sameSource = (left: string, right: string) =>
+  normalizeSource(left) === normalizeSource(right)
 
 const firstDifference = (expected: string, actual: string) => {
   const expectedLines = normalizeSource(expected).split("\n")

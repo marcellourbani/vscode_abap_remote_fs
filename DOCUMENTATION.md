@@ -350,6 +350,18 @@ All 40 ABAP FS tools are exposed, including:
 | `replace_string_in_abap_object` | Edit ABAP source code (find & replace) |
 | `get_abap_diagnostics`      | Get syntax errors/warnings for a file  |
 
+## Skills
+
+The server also offers the ABAP FS [AI skills](#ai-skills) through the MCP Skills extension, so AI tools that support it can load the same ABAP know-how Copilot uses. Skills are served next to the tools, and clients without skills support simply ignore them.
+
+Shared: Clean ABAP, ABAP Code Review Helper, Code Writing Process, Performance (ECC and HANA), SAP Research, System Personality Report, SAP Customizing, SAP Data Workbook, ADT API Discovery and SAP Background Jobs. A skill comes with every file in its folder, so any reference documents or scripts next to its `SKILL.md` are available too.
+
+Skills you switch off with **ABAP FS: Configure ABAP FS Skills** are hidden from MCP clients as well. The change applies immediately, and connected clients are told the list changed.
+
+## Protocol versions
+
+The server supports clients that start with `initialize` (protocol 2024-11-05 to 2025-11-25) and newer clients that start with `server/discover` (protocol 2026-07-28), on the same URL. Both work over HTTP and over the [stdio bridge](agent-chat/mcp.md#over-stdio-bridge).
+
 ## Write Support
 
 MCP clients can now edit ABAP source code directly. The workflow:
@@ -1489,6 +1501,8 @@ Teaches Copilot to create `.sapwb` files — VS Code notebooks combining ABAP SQ
 
 Skill availability is stored at user level in `abapfs.skills.enabledSkills`. A missing skill entry means enabled; the panel writes `false` for skills that you untick. The setting affects general ABAP FS skills only. Testing skills continue to use the SAP Testing feature gate and are not listed in the general skills panel.
 
+The same setting applies to AI tools connected through the [MCP server](../mcp-server.md#skills): a skill you untick is hidden from them too.
+
 # Heartbeat - Background Monitoring & Reminders
 
 > ⚠️ **BETA FEATURE** - Please report any issues.
@@ -2150,6 +2164,32 @@ Activation compiles your ABAP code and makes it executable — the equivalent of
 | Keyboard shortcut | **Alt+Shift+F3** |
 | Editor toolbar | Click the activation button (lightning icon) |
 | On save | Automatic, if **Auto-activate on save** is enabled in settings |
+
+## Experimental Activation Verification
+
+`abapfs.activation.experimentalVerification` is **off by default**. It is an **application-scoped**
+setting: enable it in User Settings only if you want to try the additional single-object activation
+checks. Workspace and Folder overrides are not supported.
+This workaround is **experimental and brittle**, not a guarantee of atomic activation.
+
+When enabled, ABAP FS compares saved editor text with SAP, checks whether the object remains
+inactive after activation, and tries to recover class methods SAP saved without listing them
+as inactive. Method comparisons reuse the repository formatter's ABAPLint token-aware whitespace
+normalization: repeated horizontal whitespace outside literals is ignored; literal contents are
+preserved. No method reordering or formatting writes are performed. Exact-save verification stays
+stricter, ignoring only CRLF differences and trailing whitespace between tokens. If tokenization
+cannot safely cover the source, comparison falls back to the original text (with CRLF normalized).
+If a source read fails, activation stops rather than silently skipping the check.
+
+Recovery temporarily adds a comment to the affected methods, saves the original source back,
+and activates again. Both saves are read back from SAP, and the final active source is checked
+against the pre-activation snapshot. Recovery stops if the source has changed in the meantime.
+These saves use normal locking and transport selection and can prompt for a transport.
+Interrupted or cancelled recovery can leave partial activation or a temporary comment in SAP;
+review the inactive source before retrying. Concurrent edits are not transactionally protected.
+
+This setting does not change **Load unactivated objects** or explicit batch activation, whose
+existing inactive-list verification remains in place.
 
 ## Mass Activation
 
@@ -4351,9 +4391,19 @@ You don't write Playwright code, you don't install Node or npm, and you don't op
 | **Per-landscape test data** | The same test runs on DEV, QAS, and PRD; the data is resolved separately for each |
 | **Evidence** | A Word report per program and system: pass/fail summary, every step with a screenshot, and the database checks that prove SAP really did what it said |
 
+## Quick checks and user-directed scope
+
+The seven-phase workflow is the default for building a comprehensive suite, not a prerequisite for every testing request. A valid configured test folder is always required: it gates the entire testing feature, including its skills and agents. You control the testing scope, not that prerequisite. For example:
+
+> Just sanity-test this report: open it, execute it with the agreed inputs, and check it doesn't dump. Don't build a regression suite or a Word report.
+
+Copilot can perform that smoke check directly, using the framework as technical guidance without requiring analysis documents, reviewer approvals, or the other suite artifacts. If the bundled runner is needed, it still needs a minimal executable spec and any inputs that spec actually consumes. Copilot should acknowledge the narrower scope once, not ask you to waive every phase individually. The same applies to testing one specific piece of report logic. User-supplied or verified values may be placed directly in that spec without separate data files; reusable suites still use the per-system data model by default. Screenshots stay enabled, including for smoke checks, unless you explicitly say they are not needed.
+
+Workflow overrides never waive safety, authorization, security, or truthful reporting. Executing a report can change real SAP data; a smoke request is not blanket permission for consequential writes. Results must state what was actually observed and what was not checked: an execution without an observed dump does not prove business correctness or regression coverage.
+
 ## Why it's built this way
 
-A test that passes for the wrong reason is worse than no test. So the framework deliberately slows Copilot down: work is split into seven phases, each producing artifacts on disk, and three of them are checked by an independent reviewer agent before the work is allowed to continue. Copilot cannot skip ahead — the tools that build the test index and run the tests refuse to run until the earlier steps have genuinely been done.
+A test that passes for the wrong reason is worse than no test. So the framework deliberately slows Copilot down: work is split into seven phases, each producing artifacts on disk, and three of them are checked by an independent reviewer agent before the work is allowed to continue. By default, the index and runner tools require workflow certifications and the runner checks SE16N proof. An explicit user-directed workflow exception can waive those checks; it must not be represented as completed review or verification.
 
 The other consequence is that **every phase can run in its own chat**. The artifacts on disk are the handoff, not the conversation, so you can analyse a program today and design cases next week without losing anything.
 
@@ -4679,9 +4729,9 @@ They appear only when SAP Testing is [enabled](#getting-started-with-sap-testing
 | `abapfs_build_test_index` | Validates every test case file and rebuilds the case list — `_index.md` and the printable `_index.docx`. Refuses to run until the test plan reviewer has passed the plan |
 | `abapfs_build_test_index_docx` | Regenerates just the printable `_index.docx`, for when only the notes changed |
 | `abapfs_split_test_cases` | Splits one bulk-authored file into individual test case files, validating each before writing |
-| `abapfs_verify_test_data_usage` | Cross-checks a script against its case and data spec: data keys must match, and every table in `se16nTables` must have matching SE16N proof |
-| `abapfs_check_test_data` | Pre-flight check: resolves every case's data for a program on a given system and reports what's missing — before you waste a test run finding out |
-| `abapfs_run_playwright_tests` | Replaces terminal `npx playwright test`. Runs exact `tcIds` or a whole program; independent cases may run across up to 5 workers after one login, while dependent/shared-state cases stay in ordered sequential batches. Stops after 3 failures by default (`maxFailures` cap 10) and rejects incomplete SE16N proof |
+| `abapfs_verify_test_data_usage` | Cross-checks a script against its case and data spec: data keys must match, and by default every table in `se16nTables` must have matching SE16N proof. Explicit scope can bypass that proof, not data dependencies |
+| `abapfs_check_test_data` | Resolves managed sidecars on a system; optional `tcIds` limits checks to selected cases. Cases without sidecars are skipped, not certified; inline inputs are not validated |
+| `abapfs_run_playwright_tests` | Replaces terminal `npx playwright test`. Runs exact `tcIds` or a whole program; independent cases may run across up to 5 runner processes, each with its own SAP session, while dependent/shared-state cases stay in ordered sequential batches. Failure stopping is per runner (default 3, cap 10), not invocation-wide. Start sequentially and reduce concurrency if browsers or SAP slow down. Returns per-call diagnostics and by default rejects incomplete SE16N proof |
 | `abapfs_build_evidence_report` | Builds the aggregated Word evidence report for a program and system from all the run results |
 | `abapfs_analyze_anst_enhancements` | Classifies an [ANST export](#finding-enhancements-with-anst) and writes a work list beside it |
 
@@ -4690,6 +4740,8 @@ They appear only when SAP Testing is [enabled](#getting-started-with-sap-testing
 `abapfs_build_test_index` and `abapfs_run_playwright_tests` are deliberately gated: Copilot has to certify that the required review or readiness check actually happened before either will run. If Copilot tries to skip ahead, the tool rejects the call.
 
 This is why you'll sometimes see Copilot go back and do something it seemed to have finished — the tool told it to. Details in the [Technical Reference](technical-reference.md#quality-gates).
+
+For an explicit user-directed workflow exception, both tools accept `skipWorkflowValidation: true` with a nonblank `overrideReason` describing the user's request. The index tool then skips reviewer certification, source-snapshot validation, and SQL/mixed table-declaration requirements; omitted snapshots do not receive a new analysis certification. The runner skips prerequisite certification and SE16N workflow proof. `abapfs_verify_test_data_usage` accepts the same flags to skip SE16N proof while retaining data-key/resolver checks. Do not provide a false certification for skipped work. Authorization, target configuration, executable-resource checks, and case-format validation where applicable remain enforced. Tool output identifies the bypassed checks and the reason; it is not evidence that those checks passed.
 
 ## If Copilot says a tool is missing
 
@@ -4801,6 +4853,20 @@ Copilot hadn't finished starting up when the panel loaded. Use **Refresh** in th
 Auto-login didn't produce a session. Two normal causes: the connection has `webGuiAutoLogin` turned off, or the system doesn't issue reentrance tickets.
 
 Check the **ABAP FS** output channel at Debug level and look for `[sso]` lines — they name the cause directly, and distinguish an authentication problem from a test problem. Never work around this by putting credentials in a test script; Copilot is instructed to refuse.
+
+### Tests time out when several scripts run together
+
+Parallel runs open separate browsers and SAP sessions. Your computer may run out of CPU or memory, or SAP may respond more slowly under the added load. Ask Copilot to inspect the returned report/log/trace folder, reduce concurrency, and rerun only the affected cases sequentially once other runs finish. A timeout under load is not, by itself, proof of an application defect; keep both run outcomes in the report.
+
+Start with sequential execution. If independent cases pass reliably, try two concurrent runners before increasing further. Other active chats, browser sessions, and tool calls count toward the real load. Do not run the same case on the same system concurrently: its evidence/cache folders are shared.
+
+### A Multiple Logon dialog stops the run
+
+ABAP FS will not terminate your other SAP sessions. Use fewer concurrent runners or resolve the system's multiple-logon policy with your administrator. Do not choose an option that ends another person's or another test's session.
+
+### An intentional validation-error test fails before checking its message
+
+SAP error statuses fail ordinary interactions immediately. Negative validation tests use the runtime's one-action `expectBusinessError` assertion with the expected message. Missing or different messages, dumps, and session loss still fail; ignoring an exception is not a passing negative test.
 
 ### Cases come back BLOCKED instead of passed or failed
 
@@ -4954,7 +5020,7 @@ Keys that must differ from each other declare `distinctFrom` on both sides; `aba
 
 ## Quality gates
 
-Three reviewer agents and two tool-level gates keep the workflow honest.
+Three reviewer agents and two tool-level gates define the default comprehensive workflow. Explicit user-directed scope may override methodology requirements, but never safety, authorization, security, or truthful reporting.
 
 **Reviewer agents** run at the end of phases 1, 2, and 3. Each reads the underlying evidence itself rather than trusting the main agent's summary, returns either a pass or an itemised gap list, and the phase does not hand off until every gap is fixed and it passes.
 
@@ -4965,7 +5031,13 @@ Three reviewer agents and two tool-level gates keep the workflow honest.
 | `abapfs_build_test_index` | Certification that the test plan reviewer already returned a pass |
 | `abapfs_run_playwright_tests` | Certification that all upstream phase gates and data readiness were verified |
 
-Both reject the call if the confirmation is missing or wrong, which means an agent that skipped a phase cannot produce the case index or run a test. The gate is a behavioural contract rather than a cryptographic one — its purpose is to stop a model from quietly cutting a corner under pressure, not to defend against a determined attacker.
+By default, both reject a missing or incorrect confirmation. A user-directed workflow exception is supported through `skipWorkflowValidation: true` and a nonblank `overrideReason`, instead of a false certification. This skips reviewer certification, source-snapshot validation, and SQL/mixed table-declaration requirements for the index tool, and prerequisite certification plus SE16N workflow proof for the runner. The data-usage tool also supports these flags to skip SE16N proof only; real data-key/resolver dependencies remain enforced. Indexes built with waived checks are labelled, without a new analysis certification. Execution/configuration and structural checks still apply. These are behavioural contracts, not cryptographic authorization: a reason records the user's requested scope, not proof of approval.
+
+Each testing skill documents scope exceptions relevant to its subject. Each testing agent accepts optional `userIntent` from its caller: the user's goal, requested scope, and waived workflow requirements. Without an override, the full workflow remains the default. Scoped reviewer verdicts are not full-suite approvals.
+
+For a smoke check or targeted logic test, user-supplied or verified values may live directly in the spec. Such a spec need not call `resolveTestData()` or have `.data.md`/`data.json` files. The sidecar/cache model remains the default for reusable, cross-system suites; if a spec calls the resolver, its actual data dependencies still apply.
+
+`abapfs_check_test_data` accepts optional `tcIds` to isolate selected cases. Missing sidecars are reported as unmanaged/skipped, never as validated inline data; a missing sidecar directory yields zero managed cases rather than demanding suite artifacts.
 
 `abapfs_build_test_index` also enforces structural rules: valid categories, matching case IDs, parseable frontmatter, and agreement between `dataRequired` and the presence of a `.data.md`. A missing `.data.md` for a case that needs one is a warning during phase 3 (specs come later) and must be zero by the end of phase 4.
 
@@ -4975,25 +5047,19 @@ Specs import from the fixed specifier `@sap-testing/runtime`, never a relative p
 
 `SapSession` methods describe SAP mechanics rather than business concepts — `setField`, `setRange`, `check`, `selectRadio`, `clickButton`, `clickTab`, `setGridCell`, `pickFromValueHelp`, `execute`, `captureDownload`, plus assertions like `expectAlert`, `expectTitle`, `expectGridHasRow`. You can't add methods to it, which is what stops business logic leaking into the runtime.
 
-Every action goes through the same guarded cycle:
+UI helpers handle SAP processing waits, supported notification dialogs, runtime/session checks, and evidence screenshots. Unexpected SAP error statuses fail the action immediately. Expected business-validation errors are supported through a one-action `expectBusinessError` assertion; a missing or different error still fails, as do dumps and lost sessions. Normal success/information messages use `expectAlert`.
 
-```
-dismiss known popups → perform the action → wait for the server round-trip
-→ wait for the DOM to settle → dismiss popups again
-→ check for a dump, ITS error, or logon screen → capture an evidence screenshot
-```
+The popup guard dismisses only supported notices such as license, system-message, copyright, and data-privacy dialogs. Save confirmations remain for the test to handle deliberately. A Multiple Logon dialog fails safely: ABAP FS does not end your other sessions.
 
-That's why specs contain no manual waits and no explicit screenshots, and why a short dump surfaces as a clear failure instead of a confusing timeout on the next step.
+SAP controls may appear in the page or in an ITS frame. The runtime selects the active SAP document; custom interactions use `sap.contentRoot()` rather than assuming a particular iframe.
 
-The popup guard dismisses a curated allow-list only — license notices, system messages, multiple-logon, copyright, data privacy. Anything else, including "do you want to save?", is left alone for the test to handle deliberately.
-
-For anything the runtime doesn't cover, `sap.raw()` returns the real Playwright page. All SAP content lives inside the ITS iframe, so raw locators must be scoped through it or they query an empty document and can pass vacuously.
+For visual table verification, `sap.se16n()` opens the table, applies explicit fields and criteria, verifies the selection, and captures criteria/result screenshots. It supports include/exclude values, ranges, patterns, and multiple selection. It rejects an inherited layout unless one is explicitly requested, because layouts can override output columns. Returned rows cover only the visible grid; the hit count describes the fetched result and can be capped by Max. Number of Hits. SE16N screenshots support the evidence report but do not replace authoritative SQL post-validation.
 
 ## Authentication
 
 No spec ever contains credentials or a login step.
 
-Before running, the tool mints a SAP reentrance ticket from your ABAP FS connection and posts it through a single-use local form (tickets can't travel in a URL query string). The resulting session cookies are saved and handed to every spec, so tests start already signed in. The same mechanism produces the pre-authenticated URLs used for browser exploration and recording — those URLs are single-use, which is why they must be opened exactly as issued.
+Each runner process establishes its own SAP session using a reentrance ticket from your ABAP FS connection, posted through a single-use local form. Its specs start from that runner's authenticated storage state; parallel runners do not share one SAP login. The same mechanism produces the pre-authenticated URLs used for browser exploration and recording — those URLs are single-use, which is why they must be opened exactly as issued.
 
 Setting `webGuiAutoLogin: false` on a connection skips all of it, for landscapes where a gateway handles authentication.
 
@@ -5001,9 +5067,13 @@ Setting `webGuiAutoLogin: false` on a connection skips all of it, for landscapes
 
 `abapfs_run_playwright_tests` runs the real `@playwright/test` CLI as a subprocess, using VS Code's own Node runtime and a copy of Playwright vendored into the extension. Nothing is installed into your test folder and no browser is downloaded — it drives your installed Edge.
 
-Defaults: one worker, no retries, 60 seconds per test, 10 minutes overall, traces retained on failure under `.playwright-artifacts/`. Tests run headless unless asked for a headed run, which is worth doing the first time a new spec runs.
+Defaults: sequential execution, no retries, 120 seconds per test, and a one-hour global timeout per runner process. Tests run headless unless a visible browser is requested. Each call returns a diagnostic folder under `.playwright-runs/`, containing per-worker JSON reports, runner logs, and traces for failures. `keepArtifacts` also records traces for passing tests; ordinary evidence screenshots are independent and remain enabled unless you decline them.
 
-Serial execution with no retries is deliberate. Parallel SAP sessions interfere with each other, and automatic retries hide flakiness that usually turns out to be a real timing or data problem.
+Independent spec files can run in parallel across separate runner processes and SAP sessions. The concurrency setting defaults to 3 when parallel mode is enabled and is capped at 5; it is a ceiling, not a recommendation for your machine or SAP system. Failure stopping applies per runner process (3 failed tests by default, capped at 10), not across the whole call. Dependent cases must run in ordered sequential batches.
+
+Start sequentially and increase concurrency cautiously. Multiple browsers can strain your computer, and multiple SAP sessions can slow server responses. If timeouts appear only under parallel load, reduce concurrency and rerun the affected cases before treating them as application defects. Other active calls and browser sessions also contribute to load. Do not run the same case on the same system concurrently because its evidence and data-cache paths are shared.
+
+Diagnostic cleanup is best effort, targeting 15 call folders and 500 MB total. Active calls in the current extension process and the just-completed call are protected, so these are not hard bounds. Copy diagnostics you need to preserve before later cleanup. Case evidence in `test-results/` is separate from this diagnostic retention.
 
 ## Evidence output
 

@@ -21,6 +21,34 @@ This document provides a comprehensive reference for all ABAP FS extension setti
 13. [SAP Data Workbook](#13-sap-data-workbook)
 14. [Agent Chat (ACP)](#14-agent-chat-acp)
 15. [Edit Review (Keep / Undo)](#15-edit-review-keep--undo)
+16. [Experimental Activation Verification](#16-experimental-activation-verification)
+
+---
+
+## 16. Experimental Activation Verification
+
+### `abapfs.activation.experimentalVerification`
+
+- **Type:** boolean
+- **Default:** `false`
+- **Scope:** application (User Settings only; Workspace and Folder overrides are not supported)
+- **Status:** experimental and brittle
+
+Opt in to saved-editor source comparison, post-activation active-state checks, and automatic
+recovery of class methods SAP omitted from its inactive list during single-object activation.
+Method comparison reuses the repository formatter's ABAPLint token-aware whitespace normalization.
+Exact-save comparison stays stricter; both preserve literal contents and fall back to unmodified
+text (apart from CRLF normalization) when tokenization is unsafe.
+Unreadable source stops opted-in activation rather than bypassing verification.
+
+Recovery temporarily saves a comment into affected methods, restores the pre-activation source,
+and activates again. It verifies both saves and the final active source. Normal transport prompts
+can appear; cancellation, interruption, or concurrent edits can leave partial changes or the
+temporary comment in SAP. Review the inactive source before retrying. This is not an atomic
+operation. Leave disabled unless you need the workaround and accept these limitations.
+
+Does not affect Load unactivated objects or explicit batch activation, including their existing
+inactive-list verification. Takes effect on the next single-object activation; no reload needed.
 
 ---
 

@@ -75,6 +75,10 @@ function copyClientAssets() {
   for (const file of ["codicon.css", "codicon.ttf"])
     copyFile(resolve(codiconsPkg, "dist", file), at(`dist/media/codicons/${file}`))
   copyFile(resolve(codiconsPkg, "LICENSE"), at("dist/media/codicons/LICENSE"))
+  // Render streamed and historical ACP Markdown locally, without host message round trips.
+  const markedPkg = packageDir("marked")
+  copyFile(resolve(markedPkg, "lib/marked.umd.js"), at("dist/media/acp/marked.umd.js"))
+  copyFile(resolve(markedPkg, "LICENSE.md"), at("dist/media/acp/marked.LICENSE.md"))
   // The Playwright vendor config + globalSetup are built from templates/*.ts by their own
   // tsdown entries (below) into dist/vendor/*.js. Keep the boundary ESM so import.meta.dirname
   // works both when the source is tested and when Playwright loads the emitted config.

@@ -39,16 +39,16 @@ describe("unlistedMethods", () => {
     const bodies = methodBodies(classSource("rv = 'a'.", "RETURN."))
 
     expect([...bodies.keys()]).toEqual(["M1", "M2"])
-    expect(bodies.get("M1")).toBe("rv = 'a'.")
+    expect(bodies.get("M1")?.trim()).toBe("rv = 'a'.")
   })
 
   it("does not take method declarations for implementations", () => {
     expect(methodBodies("CLASS-METHODS m1.\nMETHODS m2.").size).toBe(0)
   })
 
-  it("ignores indentation and blank lines but not literals", () => {
+  it("ignores horizontal formatting outside literals, but not literal changes", () => {
     const active = classSource("rv = 'a'.", "RETURN.")
-    const reformatted = active.replace("    rv = 'a'.", "rv   =   'a'.\n\n")
+    const reformatted = active.replace("    rv = 'a'.", "rv   =   'a'.")
 
     expect(changedMethods(active, reformatted)).toEqual([])
     expect(changedMethods(active, classSource("rv = 'A'.", "RETURN."))).toEqual(["M1"])
@@ -97,9 +97,50 @@ describe("unlistedMethods", () => {
 
     const marked = markMethods(source, ["M2"])
 
-    expect(methodBodies(marked).get("M1")).toBe("rv = 'a'.")
-    expect(methodBodies(marked).get("M2")).toBe(`RETURN.\n${RELIST_MARKER}`)
-    expect(marked.replace(`${RELIST_MARKER}\n`, "")).toBe(source)
+    expect(methodBodies(marked).get("M1")?.trim()).toBe("rv = 'a'.")
+    expect(methodBodies(marked).get("M2")).toContain(RELIST_MARKER)
+    expect(marked.replace(`${RELIST_MARKER}\r\n`, "")).toBe(source)
+  })
+
+  it.each(["'a  b'", "`a  b`", "|a  b|", "'it''s  here'", "|a\\|  b|"])(
+    "preserves whitespace inside %s",
+    literal => {
+      expect(
+        changedMethods(
+          classSource(`rv = ${literal}.`, "RETURN."),
+          classSource(`rv = ${literal.replace("  ", " ")}.`, "RETURN.")
+        )
+      ).toEqual(["M1"])
+    }
+  )
+
+  it.each(["'text'", "`text`", "|text|", "|a { value } b|"])(
+    "detects adding and removing literal %s",
+    literal => {
+      const before = classSource("rv = value.", "RETURN.")
+      const after = classSource(`rv = ${literal}.`, "RETURN.")
+      expect(changedMethods(before, after)).toEqual(["M1"])
+      expect(changedMethods(after, before)).toEqual(["M1"])
+    }
+  )
+
+  it("preserves trailing whitespace within multiline literal tokens", () => {
+    const before = classSource("rv = |a  \nb|.", "RETURN.")
+    const after = classSource("rv = |a \nb|.", "RETURN.")
+    expect(changedMethods(before, after)).toEqual(["M1"])
+    expect(changedMethods(after, before)).toEqual(["M1"])
+  })
+
+  it("does not interpret method delimiters inside multiline templates", () => {
+    const source = classSource("rv = |first\nENDMETHOD.\nMETHOD fake.\nlast|.", "RETURN.")
+    expect([...methodBodies(source).keys()]).toEqual(["M1", "M2"])
+    expect(markMethods(source, ["M1"]).split(RELIST_MARKER)).toHaveLength(2)
+  })
+
+  it("handles method delimiters on one line and split across lines", () => {
+    const source = "CLASS zcl_test IMPLEMENTATION. METHOD\n m1. rv = 'a'. ENDMETHOD. ENDCLASS."
+    expect([...methodBodies(source).keys()]).toEqual(["M1"])
+    expect(markMethods(source, ["M1"])).toContain(RELIST_MARKER)
   })
 
   it("finds nothing when there is no inactive version", () => {
