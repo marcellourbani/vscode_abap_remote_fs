@@ -1,5 +1,5 @@
 import { defineConfig } from "tsdown"
-import { cpSync, existsSync, mkdirSync, realpathSync, writeFileSync } from "node:fs"
+import { cpSync, realpathSync, writeFileSync } from "node:fs"
 import { createRequire } from "node:module"
 import { dirname, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
@@ -8,28 +8,17 @@ const serverDir = resolve(fileURLToPath(import.meta.url), "..")
 const at = (path: string) => resolve(serverDir, path)
 const packageDir = (name: string) =>
   dirname(createRequire(at("package.json")).resolve(`${name}/package.json`))
-const copyKerberos = () => {
-  const source = packageDir("kerberos")
+const copyKerberosPackage = () => {
   const destination = at("dist/node_modules/kerberos")
-  mkdirSync(destination, { recursive: true })
-  cpSync(realpathSync(source), destination, { recursive: true, force: true, dereference: true })
-  for (const target of [
-    "darwin-arm64",
-    "darwin-x64",
-    "linux-arm64",
-    "linux-s390x",
-    "linux-x64",
-    "win32-x64"
-  ]) {
-    const prebuild = at(`../client/.kerberos-prebuilds/${target}/kerberos.node`)
-    if (!existsSync(prebuild)) throw new Error(`Missing upstream Kerberos prebuild: ${target}`)
-    const targetDir = resolve(destination, "prebuilds", target)
-    mkdirSync(targetDir, { recursive: true })
-    cpSync(prebuild, resolve(targetDir, "kerberos.node"))
-  }
+  cpSync(realpathSync(packageDir("kerberos")), destination, {
+    recursive: true,
+    force: true,
+    dereference: true,
+    filter: source => !source.endsWith("/build/Release/kerberos.node")
+  })
   writeFileSync(
     resolve(destination, "lib/util.js"),
-    `"use strict"\n\nfunction loadBindings() {\n  const target = process.platform + "-" + process.arch\n  const supported = new Set(["darwin-arm64", "darwin-x64", "linux-arm64", "linux-s390x", "linux-x64", "win32-x64"])\n  if (!supported.has(target)) throw new Error("Kerberos has no upstream prebuild for " + target)\n  return require(require("node:path").join(__dirname, "..", "prebuilds", target, "kerberos.node"))\n}\n\nmodule.exports = { loadBindings }\n`
+    `"use strict"\n\nfunction loadBindings() {\n  const target = process.platform + "-" + process.arch\n  const supported = new Set(["darwin-arm64", "darwin-x64", "linux-arm64", "linux-s390x", "linux-x64", "win32-x64"])\n  if (!supported.has(target)) throw new Error("Kerberos has no upstream prebuild for " + target)\n  return require(require("node:path").join(__dirname, "../../../../../client/dist/vendor/kerberos-prebuilds", target, "kerberos.node"))\n}\n\nmodule.exports = { loadBindings }\n`
   )
 }
 
@@ -63,5 +52,5 @@ export default defineConfig({
   shims: true,
   inputOptions: { external: ["vscode", "kerberos"] },
   outputOptions: { codeSplitting: false },
-  plugins: [{ name: "abapfs:copy-kerberos", writeBundle: copyKerberos }]
+  plugins: [{ name: "abapfs:copy-kerberos-package", writeBundle: copyKerberosPackage }]
 })
