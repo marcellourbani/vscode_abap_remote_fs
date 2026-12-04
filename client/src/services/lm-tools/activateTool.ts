@@ -5,6 +5,7 @@ import {
   type LanguageModelToolInvocationOptions,
   type LanguageModelToolInvocationPrepareOptions,
   LanguageModelToolResult,
+  MarkdownString,
   type PreparedToolInvocation,
   type ProviderResult,
   Uri,
@@ -174,12 +175,28 @@ export class ActivateTool implements LanguageModelTool<ActivateInput> {
     options: LanguageModelToolInvocationPrepareOptions<ActivateInput>,
     token: CancellationToken
   ): ProviderResult<PreparedToolInvocation> {
-    const { action, connectionId, urls } = options.input
+    const { action, connectionId, urls, regex } = options.input
+    const confirmationMessages =
+      action === "get_inactive_objects"
+        ? {
+            title: "List Inactive ABAP Objects",
+            message: new MarkdownString(
+              `List inactive objects in connection: \`${connectionId}\`` +
+                (regex ? ` (name filter: \`${regex.slice(0, 200)}\`)` : "")
+            )
+          }
+        : {
+            title: "Activate ABAP Objects",
+            message: new MarkdownString(
+              `Activate ${urls?.length || 0} object(s) in connection: \`${connectionId}\``
+            )
+          }
     return {
       invocationMessage:
         action === "get_inactive_objects"
           ? `Loading inactive objects from ${connectionId}`
-          : `Activating ${urls?.length || 0} object(s) in ${connectionId}`
+          : `Activating ${urls?.length || 0} object(s) in ${connectionId}`,
+      confirmationMessages
     }
   }
 }

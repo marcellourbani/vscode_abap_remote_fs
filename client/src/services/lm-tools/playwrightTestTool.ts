@@ -278,10 +278,22 @@ export class PlaywrightTestTool implements vscode.LanguageModelTool<IPlaywrightT
     options: vscode.LanguageModelToolInvocationPrepareOptions<IPlaywrightTestParameters>,
     _token: vscode.CancellationToken
   ) {
-    const { program, tcIds, connectionId } = options.input
+    const { program, tcIds, connectionId, headed, maxFailures, runInParallel, maxTasks } =
+      options.input
     const selection = tcIds?.join(", ") ?? "all specs"
+    const confirmationMessages = {
+      title: "Run Playwright Tests",
+      message: new vscode.MarkdownString(
+        `Run Playwright tests against SAP WebGUI: \`${selection}\` for program \`${program}\` ` +
+          `(connection: ${connectionId})` +
+          (headed ? " (headed browser)" : "") +
+          (runInParallel ? ` (parallel${maxTasks ? `, max ${maxTasks} tasks` : ""})` : "") +
+          (maxFailures ? ` (max ${maxFailures} failures)` : "")
+      )
+    }
     return {
-      invocationMessage: `Running ${selection} for ${program} on ${connectionId}`
+      invocationMessage: `Running ${selection} for ${program} on ${connectionId}`,
+      confirmationMessages
     }
   }
 

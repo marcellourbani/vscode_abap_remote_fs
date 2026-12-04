@@ -122,7 +122,8 @@ export class HeartbeatTool implements vscode.LanguageModelTool<HeartbeatToolPara
     options: vscode.LanguageModelToolInvocationPrepareOptions<HeartbeatToolParams>,
     _token: vscode.CancellationToken
   ): Promise<vscode.PreparedToolInvocation> {
-    const { action } = options.input
+    const { action, taskId, description, count, connectionId, reason } = options.input
+    const clip = (s: string) => (s.length > 200 ? `${s.slice(0, 200)}...` : s)
 
     const actionMessages: Record<string, string> = {
       status: "Checking heartbeat status...",
@@ -141,8 +142,21 @@ export class HeartbeatTool implements vscode.LanguageModelTool<HeartbeatToolPara
       get_watchlist: "Getting watchlist..."
     }
 
+    const confirmationMessages = {
+      title: "Manage Heartbeat",
+      message: new vscode.MarkdownString(
+        `Heartbeat action: \`${action}\`` +
+          (taskId ? ` (task: \`${clip(taskId)}\`)` : "") +
+          (description ? ` (description: \`${clip(description)}\`)` : "") +
+          (connectionId ? ` (connection: ${connectionId})` : "") +
+          (count ? ` (count: ${count})` : "") +
+          (reason ? ` (reason: \`${clip(reason)}\`)` : "")
+      )
+    }
+
     return {
-      invocationMessage: actionMessages[action] || `Heartbeat ${action}...`
+      invocationMessage: actionMessages[action] || `Heartbeat ${action}...`,
+      confirmationMessages
     }
   }
 

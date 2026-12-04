@@ -12,6 +12,9 @@ vi.mock("vscode", () => ({
   LanguageModelTextPart: vi.fn().mockImplementation(function (text: string) {
     return { text }
   }),
+  MarkdownString: vi.fn().mockImplementation(function (value: string) {
+    return { value }
+  }),
   lm: { registerTool: vi.fn() }
 }))
 
@@ -318,10 +321,15 @@ describe("PlaywrightTestTool", () => {
         options({ program: "PROGRAM", tcIds: ["TC-001", "TC-002"], connectionId: "DEV" }),
         token()
       )
-    ).resolves.toEqual({ invocationMessage: "Running TC-001, TC-002 for PROGRAM on DEV" })
-    await expect(
-      tool.prepareInvocation(options({ program: "PROGRAM", connectionId: "DEV" }), token())
-    ).resolves.toEqual({ invocationMessage: "Running all specs for PROGRAM on DEV" })
+    ).resolves.toMatchObject({ invocationMessage: "Running TC-001, TC-002 for PROGRAM on DEV" })
+    const all = await tool.prepareInvocation(
+      options({ program: "PROGRAM", connectionId: "DEV", headed: true, runInParallel: true }),
+      token()
+    )
+    expect(all.invocationMessage).toBe("Running all specs for PROGRAM on DEV")
+    expect(all.confirmationMessages.title).toBe("Run Playwright Tests")
+    expect((all.confirmationMessages.message as any).value).toContain("all specs")
+    expect((all.confirmationMessages.message as any).value).toContain("headed")
   })
 
   it("runs an exact parallel subset with capped limits and a login URL per worker", async () => {

@@ -473,9 +473,9 @@ describe("RunATCAnalysisTool - cached pages", () => {
   })
 
   it("allows cached preparation without a target and rejects a different connection", async () => {
-    expect(
-      await tool.prepareInvocation(makeOptions({ resultId: "cached" }), mockToken)
-    ).toBeDefined()
+    const prepared = await tool.prepareInvocation(makeOptions({ resultId: "cached" }), mockToken)
+    expect(prepared.confirmationMessages?.title).toBe("Read Cached ATC Findings")
+    expect((prepared.confirmationMessages?.message as any).text).toContain("cached")
     const first = await readResult({ objectUri: "adt://dev100/source" })
     await expect(
       readResult({ resultId: first.resultId, connectionId: "other100" })

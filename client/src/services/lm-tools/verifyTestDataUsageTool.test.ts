@@ -8,6 +8,9 @@ import {
 } from "./verifyTestDataUsageTool"
 
 vi.mock("vscode", () => ({
+  MarkdownString: class {
+    constructor(public value: string) {}
+  },
   LanguageModelToolResult: class {
     constructor(public parts: unknown[]) {}
   },
@@ -40,6 +43,16 @@ beforeEach(() => {
     declaredNotUsed: [],
     messages: ["OK: data keys checked"]
   })
+})
+
+it("prepares confirmation messages", async () => {
+  const result: any = await new VerifyTestDataUsageTool().prepareInvocation(
+    { input: { program: "PROGRAM", tcId: "TC-001" } } as any,
+    {} as vscode.CancellationToken
+  )
+  expect(result.confirmationMessages.title).toBe("Verify Test Data Usage")
+  expect(result.confirmationMessages.message.value).toContain("`TC-001`")
+  expect(result.confirmationMessages.message.value).toContain("`PROGRAM`")
 })
 
 it("retains workflow proof by default", async () => {

@@ -23,6 +23,9 @@ vi.mock("vscode", () => ({
       }
     })
   },
+  MarkdownString: class {
+    constructor(public value: string) {}
+  },
   workspace: {
     fs: {
       readFile: mocks.readFile,
@@ -46,7 +49,23 @@ vi.mock("../transportIntentService", () => ({
   }
 }))
 
-import { executeReplace, findAndReplace } from "./replaceStringTool"
+import { executeReplace, findAndReplace, ReplaceStringInAbapObjectTool } from "./replaceStringTool"
+
+describe("ReplaceStringInAbapObjectTool.prepareInvocation", () => {
+  it("returns confirmation messages with truncated text", async () => {
+    const result = await new ReplaceStringInAbapObjectTool().prepareInvocation(
+      {
+        input: { fileUri: "adt://dev/a/zprog.prog.abap", oldString: "x".repeat(300), newString: "" }
+      } as any,
+      {} as any
+    )
+    const message = (result.confirmationMessages.message as any).value as string
+    expect(result.invocationMessage).toBe("Editing zprog.prog.abap")
+    expect(result.confirmationMessages.title).toBeTruthy()
+    expect(message).toContain("adt://dev/a/zprog.prog.abap")
+    expect(message).not.toContain("x".repeat(250))
+  })
+})
 
 describe("findAndReplace", () => {
   it("replaces exactly one literal occurrence", () => {

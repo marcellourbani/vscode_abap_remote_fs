@@ -223,7 +223,16 @@ export class RunATCAnalysisTool implements vscode.LanguageModelTool<IRunATCAnaly
 
     resultRange(options.input)
     if (options.input.resultId !== undefined) {
-      return { invocationMessage: "Reading cached ATC findings..." }
+      return {
+        invocationMessage: "Reading cached ATC findings...",
+        confirmationMessages: {
+          title: "Read Cached ATC Findings",
+          message: new vscode.MarkdownString(
+            `Read cached ATC findings for result \`${String(options.input.resultId).slice(0, 200)}\`` +
+              (connectionId ? ` (connection: ${connectionId})` : "")
+          )
+        }
+      }
     }
 
     // Validate: must have objectUri, objectName+connectionId, or useActiveFile

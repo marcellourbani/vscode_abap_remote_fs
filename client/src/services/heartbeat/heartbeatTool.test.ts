@@ -9,7 +9,11 @@ vi.mock("vscode", () => {
   const LanguageModelToolResult = vi.fn(function (this: any, parts: any[]) {
     this.content = parts
   })
+  const MarkdownString = vi.fn(function (this: any, value: string) {
+    this.value = value
+  })
   return {
+    MarkdownString,
     lm: {
       registerTool: vi.fn(function () {
         return { dispose: vi.fn() }
@@ -184,6 +188,24 @@ describe("HeartbeatTool.prepareInvocation", () => {
       token as any
     )
     expect(result.invocationMessage).toContain("unknown_action")
+    expect((result.confirmationMessages as any).message.value).toContain("unknown_action")
+  })
+
+  test.each(actions)("returns confirmationMessages for action '%s'", async action => {
+    const result = await tool.prepareInvocation(makePrepareOptions({ action }), token as any)
+    const cm = result.confirmationMessages as any
+    expect(cm.title).toBeTruthy()
+    expect(cm.message.value).toContain(`\`${action}\``)
+  })
+
+  test("includes task details in confirmation message", async () => {
+    const result = await tool.prepareInvocation(
+      makePrepareOptions({ action: "add_task", description: "watch dumps", connectionId: "DEV" }),
+      token as any
+    )
+    const value = (result.confirmationMessages as any).message.value
+    expect(value).toContain("watch dumps")
+    expect(value).toContain("DEV")
   })
 })
 

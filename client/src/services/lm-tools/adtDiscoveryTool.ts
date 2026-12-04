@@ -56,8 +56,16 @@ export class AdtDiscoveryTool implements vscode.LanguageModelTool<IAdtDiscoveryP
     _token: vscode.CancellationToken
   ) {
     const connId = options.input.connectionId
+    const confirmationMessages = {
+      title: "Export ADT Discovery",
+      message: new vscode.MarkdownString(
+        `Export ADT discovery documents to markdown files` +
+          (connId ? ` (connection: \`${connId}\`)` : "")
+      )
+    }
     return {
-      invocationMessage: `Exporting ADT discovery for ${connId} to markdown files…`
+      invocationMessage: `Exporting ADT discovery for ${connId} to markdown files…`,
+      confirmationMessages
     }
   }
 

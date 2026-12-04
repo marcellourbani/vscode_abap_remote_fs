@@ -142,7 +142,15 @@ class SubagentConfigTool implements vscode.LanguageModelTool<SubagentConfigInput
                   ? "Checking packaged subagent prompts"
                   : `${action} ${targets}`
 
-    if (!changing) return { invocationMessage }
+    if (!changing) {
+      return {
+        invocationMessage,
+        confirmationMessages: {
+          title: "Inspect ABAP FS subagents",
+          message: new vscode.MarkdownString(`**Action:** \`${action}\`\n\n**Targets:** ${targets}`)
+        }
+      }
+    }
 
     return {
       invocationMessage,

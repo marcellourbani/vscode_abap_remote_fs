@@ -5,6 +5,9 @@ vi.mock("vscode", () => ({
   LanguageModelTextPart: vi.fn().mockImplementation(function (text: string) {
     return { text }
   }),
+  MarkdownString: vi.fn().mockImplementation(function (text: string) {
+    return { value: text }
+  }),
   lm: {
     registerTool: vi.fn(function () {
       return { dispose: vi.fn() }
@@ -58,6 +61,25 @@ describe("AbapKeywordDocuTool", () => {
     client.getKeywordDocuTopic.mockReset()
     ;(getOrCreateClient as Mock).mockResolvedValue(client)
     ;(getKeywordDocuRoute as Mock).mockResolvedValue(ADT_ROUTE)
+  })
+
+  test("prepareInvocation returns confirmationMessages for keyword search", async () => {
+    const result: any = await new AbapKeywordDocuTool().prepareInvocation(
+      { input: { connectionId: "dev100", keyword: "COND" } } as any,
+      token
+    )
+    expect(result.invocationMessage).toContain("COND")
+    expect(result.confirmationMessages.title).toBeTruthy()
+    expect(result.confirmationMessages.message.value).toContain("`COND`")
+    expect(result.confirmationMessages.message.value).toContain("dev100")
+  })
+
+  test("prepareInvocation returns confirmationMessages for topic read", async () => {
+    const result: any = await new AbapKeywordDocuTool().prepareInvocation(
+      { input: { connectionId: "dev100", topicId: "ABAPREAD_TABLE" } } as any,
+      token
+    )
+    expect(result.confirmationMessages.message.value).toContain("`ABAPREAD_TABLE`")
   })
 
   test.each([

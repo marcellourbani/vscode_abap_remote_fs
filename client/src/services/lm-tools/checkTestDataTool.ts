@@ -22,8 +22,19 @@ export class CheckTestDataTool implements vscode.LanguageModelTool<ICheckTestDat
     options: vscode.LanguageModelToolInvocationPrepareOptions<ICheckTestDataParameters>,
     _token: vscode.CancellationToken
   ) {
+    const { program, connectionId, tcIds } = options.input
+    const confirmationMessages = {
+      title: "Check Test Data",
+      message: new vscode.MarkdownString(
+        `Check test data readiness for program: \`${program}\` (connection: \`${connectionId}\`)` +
+          (tcIds?.length
+            ? ` (${tcIds.length} test case(s): ${tcIds.slice(0, 10).join(", ")})`
+            : " (all test cases)")
+      )
+    }
     return {
-      invocationMessage: `Checking test data readiness for ${options.input.program} on ${options.input.connectionId}`
+      invocationMessage: `Checking test data readiness for ${program} on ${connectionId}`,
+      confirmationMessages
     }
   }
 

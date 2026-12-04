@@ -18,8 +18,15 @@ export class AnalyzeAnstEnhancementsTool implements vscode.LanguageModelTool<IAn
     options: vscode.LanguageModelToolInvocationPrepareOptions<IAnalyzeAnstEnhancementsParameters>,
     _token: vscode.CancellationToken
   ) {
+    const confirmationMessages = {
+      title: "Analyze ANST Enhancements",
+      message: new vscode.MarkdownString(
+        `Analyze ANST enhancements from spreadsheet: \`${String(options.input.xlsxPath ?? "").slice(0, 200)}\``
+      )
+    }
     return {
-      invocationMessage: `Analyzing ANST enhancements from ${options.input.xlsxPath}`
+      invocationMessage: `Analyzing ANST enhancements from ${options.input.xlsxPath}`,
+      confirmationMessages
     }
   }
 

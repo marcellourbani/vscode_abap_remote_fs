@@ -168,11 +168,25 @@ export class AbapKeywordDocuTool implements vscode.LanguageModelTool<IAbapKeywor
     options: vscode.LanguageModelToolInvocationPrepareOptions<IAbapKeywordDocuParameters>,
     _token: vscode.CancellationToken
   ) {
-    const { keyword, topicId } = options.input
+    const { keyword, topicId, connectionId, language, version, format } = options.input
+    const target = topicId
+      ? `Read ABAP keyword documentation topic \`${topicId}\``
+      : `Search ABAP keyword documentation for \`${keyword ?? ""}\``
+    const confirmationMessages = {
+      title: "ABAP Keyword Documentation",
+      message: new vscode.MarkdownString(
+        target +
+          (connectionId ? ` (connection: \`${connectionId}\`)` : "") +
+          (language ? ` (language: \`${language}\`)` : "") +
+          (version ? ` (version: \`${version}\`)` : "") +
+          (format ? ` (format: \`${format}\`)` : "")
+      )
+    }
     return {
       invocationMessage: topicId
         ? `Reading ABAP documentation topic ${topicId}`
-        : `Searching ABAP keyword documentation for "${keyword ?? ""}"`
+        : `Searching ABAP keyword documentation for "${keyword ?? ""}"`,
+      confirmationMessages
     }
   }
 

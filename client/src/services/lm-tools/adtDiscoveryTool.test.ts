@@ -106,6 +106,15 @@ describe("AdtDiscoveryTool", () => {
       expect(result.invocationMessage).toContain("DEV100")
     })
 
+    it("returns confirmationMessages with connectionId", async () => {
+      const result: any = await tool.prepareInvocation(
+        makeOptions({ connectionId: "dev100" }),
+        mockToken
+      )
+      expect(result.confirmationMessages.title).toBeTruthy()
+      expect(result.confirmationMessages.message.value).toContain("`dev100`")
+    })
+
     it("message contains 'Exporting ADT discovery'", async () => {
       const result = await tool.prepareInvocation(makeOptions({ connectionId: "sys" }), mockToken)
       expect(result.invocationMessage).toMatch(/exporting adt discovery/i)

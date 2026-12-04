@@ -145,7 +145,7 @@ describe("unified subagent manager", () => {
   it("prepares visible messages for read-only actions", () => {
     const result = getTool().prepareInvocation({ input: { action: "list_models" } }, token)
     expect(result.invocationMessage).toContain("available models")
-    expect(result.confirmationMessages).toBeUndefined()
+    expect(result.confirmationMessages.title).toBe("Inspect ABAP FS subagents")
   })
 
   it("prepares a confirmation for settings changes", () => {
