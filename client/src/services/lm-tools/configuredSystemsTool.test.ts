@@ -8,7 +8,10 @@ vi.mock("vscode", () => ({
   workspace: {
     workspaceFolders: [],
     getConfiguration: vi.fn()
-  }
+  },
+  MarkdownString: vi.fn().mockImplementation(function (text: string) {
+    return { text }
+  })
 }))
 
 vi.mock("../telemetry", () => ({ logTelemetry: vi.fn() }))
@@ -62,6 +65,14 @@ const packageJSON = {
 describe("ConfiguredSystemsTool", () => {
   beforeEach(() => {
     vi.clearAllMocks()
+  })
+
+  it("returns confirmation messages for list and single-system requests", async () => {
+    const tool = new ConfiguredSystemsTool(packageJSON)
+    const list = await tool.prepareInvocation(makeOptions(), mockToken)
+    const one = await tool.prepareInvocation(makeOptions({ connectionId: "DEV100" }), mockToken)
+    expect((list.confirmationMessages.message as any).text).toContain("List")
+    expect((one.confirmationMessages.message as any).text).toContain("`DEV100`")
   })
 
   it("lists IDs without expanding every system", async () => {

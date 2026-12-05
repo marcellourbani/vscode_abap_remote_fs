@@ -69,8 +69,8 @@ vi.mock("../../lib", () => ({
 }))
 
 vi.mock("../conections", () => ({
-  getClient: vi.fn(),
-  getRoot: vi.fn(),
+  getOrCreateClient: vi.fn(),
+  getOrCreateRoot: vi.fn(),
   uriRoot: vi.fn()
 }))
 
@@ -102,12 +102,41 @@ vi.mock("abapfs", () => ({
 
 vi.mock("./AdtObjectCreator", () => ({ PACKAGE: "DEVC/K" }))
 
-import { MySearchResult, AdtObjectFinder, createUri } from "./AdtObjectFinder"
+import {
+  MySearchResult,
+  AdtObjectFinder,
+  createUri,
+  findAbapObject,
+  uriAbapFile
+} from "./AdtObjectFinder"
 import * as __$mock_vscode from "vscode"
 import * as __$mock_conections from "../conections"
 import * as __$mock_abapfs from "abapfs"
 import * as __$mock_services_funMessenger from "../../services/funMessenger"
 import type { Mock } from "vitest"
+
+describe("lazy object lookup", () => {
+  beforeEach(() => vi.clearAllMocks())
+
+  it("awaits root initialization before fetching an ABAP object", async () => {
+    const object = { name: "ZPROG" }
+    const file = { object }
+    const root = { getNodeAsync: vi.fn().mockResolvedValue(file) }
+    vi.mocked(__$mock_conections.getOrCreateRoot).mockResolvedValueOnce(root as any)
+    vi.mocked(__$mock_abapfs.isAbapStat).mockReturnValueOnce(true)
+    await expect(
+      findAbapObject({ scheme: "adt", authority: "cold", path: "/ZPROG" } as any)
+    ).resolves.toBe(object)
+    expect(__$mock_conections.getOrCreateRoot).toHaveBeenCalledWith("cold")
+    expect(root.getNodeAsync).toHaveBeenCalledWith("/ZPROG")
+  })
+
+  it("does not initialize during synchronous inspection or for non-ADT URIs", async () => {
+    expect(uriAbapFile({ scheme: "file" } as any)).toBeUndefined()
+    await expect(findAbapObject({ scheme: "file" } as any)).rejects.toThrow("Not an ABAP object")
+    expect(__$mock_conections.getOrCreateRoot).not.toHaveBeenCalled()
+  })
+})
 
 describe("MySearchResult", () => {
   const makeSR = (overrides: Record<string, any> = {}) => ({
@@ -253,8 +282,8 @@ describe("AdtObjectFinder", () => {
       findByAdtUri: vi.fn(),
       getNodePath: vi.fn().mockReturnValue([])
     }
-    const { getRoot } = __$mock_conections
-    ;(getRoot as Mock).mockReturnValue(mockRoot)
+    const { getOrCreateRoot } = __$mock_conections
+    ;(getOrCreateRoot as Mock).mockReturnValue(mockRoot)
   })
 
   it("constructs with connId", () => {

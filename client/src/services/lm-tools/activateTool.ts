@@ -5,15 +5,19 @@ import {
   type LanguageModelToolInvocationOptions,
   type LanguageModelToolInvocationPrepareOptions,
   LanguageModelToolResult,
+  MarkdownString,
   type PreparedToolInvocation,
   type ProviderResult,
   Uri,
   window
 } from "vscode"
-import { getClient, getOrCreateRoot } from "../conections"
-import { AdtObjectActivator, type MultipleActivationResult } from "../operations/AdtObjectActivator"
-import { logTelemetry } from "../../services/telemetry"
-import { assertToolInvocationAuthorized } from "../../services/lm-tools/toolGuard"
+import { getOrCreateRoot } from "../../adt/conections"
+import {
+  AdtObjectActivator,
+  type MultipleActivationResult
+} from "../../adt/operations/AdtObjectActivator"
+import { logTelemetry } from "../telemetry"
+import { assertToolInvocationAuthorized } from "./toolGuard"
 import { showHideActivate } from "../../listeners"
 
 interface ActivateInput {
@@ -153,10 +157,6 @@ export class ActivateTool implements LanguageModelTool<ActivateInput> {
     assertToolInvocationAuthorized(options)
     logTelemetry("tool_abap_activate_called")
     const input = options.input
-    if (!getClient(input.connectionId)) {
-      throw new Error(`No ABAP filesystem registered for ${input.connectionId}`)
-    }
-
     if (input.action === "get_inactive_objects") {
       return this.getInactiveObjects(input)
     }
@@ -175,15 +175,28 @@ export class ActivateTool implements LanguageModelTool<ActivateInput> {
     options: LanguageModelToolInvocationPrepareOptions<ActivateInput>,
     token: CancellationToken
   ): ProviderResult<PreparedToolInvocation> {
-    const { action, connectionId, urls } = options.input
-    const client = getClient(connectionId)
-    if (client)
-      return {
-        invocationMessage:
-          action === "get_inactive_objects"
-            ? `Loading inactive objects from ${connectionId}`
-            : `Activating ${urls?.length || 0} object(s) in ${connectionId}`
-      }
-    throw new Error(`No ABAP filesystem registered for ${connectionId}`)
+    const { action, connectionId, urls, regex } = options.input
+    const confirmationMessages =
+      action === "get_inactive_objects"
+        ? {
+            title: "List Inactive ABAP Objects",
+            message: new MarkdownString(
+              `List inactive objects in connection: \`${connectionId}\`` +
+                (regex ? ` (name filter: \`${regex.slice(0, 200)}\`)` : "")
+            )
+          }
+        : {
+            title: "Activate ABAP Objects",
+            message: new MarkdownString(
+              `Activate ${urls?.length || 0} object(s) in connection: \`${connectionId}\``
+            )
+          }
+    return {
+      invocationMessage:
+        action === "get_inactive_objects"
+          ? `Loading inactive objects from ${connectionId}`
+          : `Activating ${urls?.length || 0} object(s) in ${connectionId}`,
+      confirmationMessages
+    }
   }
 }

@@ -1,9 +1,37 @@
 vi.mock("vscode", () => ({ Uri: {} }))
-vi.mock("../../adt/conections", () => ({}))
-vi.mock("../../config", () => ({ RemoteManager: { get: () => ({ byId: () => ({}) }) } }))
+vi.mock("../../adt/conections", () => ({ getOrCreateClient: vi.fn() }))
+vi.mock("../../config", () => ({ RemoteManager: { get: vi.fn() } }))
 vi.mock("../../lib", () => ({ parseAbapFile: () => null }))
 
-import { normalizeAbap } from "./prettyprint"
+import { normalizeAbap, prettyPrint } from "./prettyprint"
+import { getOrCreateClient } from "../../adt/conections"
+import { RemoteManager } from "../../config"
+import { type Uri } from "vscode"
+
+describe("revision formatter acquisition", () => {
+  test("does not acquire a client for local formatting", async () => {
+    vi.mocked(RemoteManager.get).mockReturnValue({
+      byId: () => ({ diff_formatter: "Simple" })
+    } as unknown as ReturnType<typeof RemoteManager.get>)
+    const uri = { authority: "example", path: "/demo.abap" } as Uri
+    await expect(prettyPrint(uri, "WRITE 'Hello'.")).resolves.toBe("write 'Hello'.")
+    expect(getOrCreateClient).not.toHaveBeenCalled()
+  })
+
+  test("acquires a current client for SAP formatting", async () => {
+    vi.mocked(RemoteManager.get).mockReturnValue({
+      byId: () => ({ diff_formatter: "ADT formatter" })
+    } as unknown as ReturnType<typeof RemoteManager.get>)
+    const prettyPrinter = vi.fn().mockResolvedValue("formatted")
+    vi.mocked(getOrCreateClient).mockResolvedValue({ prettyPrinter } as unknown as Awaited<
+      ReturnType<typeof getOrCreateClient>
+    >)
+    const uri = { authority: "example", path: "/demo.abap" } as Uri
+    await expect(prettyPrint(uri, "source")).resolves.toBe("formatted")
+    expect(getOrCreateClient).toHaveBeenCalledWith("example")
+    expect(prettyPrinter).toHaveBeenCalledWith("source")
+  })
+})
 
 describe("normalizeAbap", () => {
   test("lowercases ABAP keywords", () => {

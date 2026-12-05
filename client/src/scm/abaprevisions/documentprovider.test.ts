@@ -35,7 +35,6 @@ const { mockGetObjectSource, mockRead } = vi.hoisted(() => {
 vi.mock("../../adt/conections", () => ({
   abapUri: vi.fn(),
   ADTSCHEME: "adt",
-  getClient: vi.fn(),
   getOrCreateClient: vi.fn().mockResolvedValue({ getObjectSource: mockGetObjectSource }),
   uriRoot: vi.fn(function () {
     return {

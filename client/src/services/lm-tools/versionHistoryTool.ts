@@ -8,7 +8,7 @@ import { registerToolWithRegistry } from "./toolRegistry"
 import { getSearchService } from "../abapSearchService"
 import { logTelemetry } from "../telemetry"
 import { type Revision } from "abap-adt-api"
-import { getOrCreateRoot, getClient } from "../../adt/conections"
+import { getOrCreateRoot, getOrCreateClient } from "../../adt/conections"
 import { isAbapFile } from "abapfs"
 import { isAbapClassInclude } from "abapobject"
 import { assertToolInvocationAuthorized } from "./toolGuard"
@@ -51,7 +51,9 @@ export class VersionHistoryTool implements vscode.LanguageModelTool<IVersionHist
       versionNumber,
       version1,
       version2,
-      connectionId
+      connectionId,
+      maxVersions,
+      objectType
     } = options.input
 
     if (!objectName || objectName.trim().length < 2) {
@@ -82,8 +84,24 @@ export class VersionHistoryTool implements vscode.LanguageModelTool<IVersionHist
         message = `Getting version history for ${objectName}`
     }
 
+    const details =
+      action === "get_version_source"
+        ? `Get source of version #${versionNumber}`
+        : action === "compare_versions"
+          ? `Compare version #${version1} with #${version2}`
+          : `List version history${maxVersions ? ` (max ${maxVersions} versions)` : ""}`
+    const confirmationMessages = {
+      title: "ABAP Version History",
+      message: new vscode.MarkdownString(
+        `${details} of \`${objectName}\`` +
+          (objectType ? ` (type: \`${objectType}\`)` : "") +
+          ` (connection: \`${connectionId}\`)`
+      )
+    }
+
     return {
-      invocationMessage: message
+      invocationMessage: message,
+      confirmationMessages
     }
   }
 
@@ -196,7 +214,7 @@ export class VersionHistoryTool implements vscode.LanguageModelTool<IVersionHist
       throw new Error(`Could not load structure for: ${objectName}`)
     }
 
-    const client = getClient(connectionId.toLowerCase())
+    const client = await getOrCreateClient(connectionId.toLowerCase())
 
     let include: string | undefined
     let structure = obj.structure

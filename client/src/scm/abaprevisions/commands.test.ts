@@ -41,7 +41,7 @@ vi.mock("../../adt/conections", () => ({
   abapUri: vi.fn(),
   uriRoot: vi.fn(),
   getOrCreateRoot: vi.fn(),
-  getClient: vi.fn(),
+  getOrCreateClient: vi.fn(),
   ADTSCHEME: "adt",
   rootIsConnected: vi.fn()
 }))

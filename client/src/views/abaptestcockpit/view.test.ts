@@ -39,7 +39,7 @@ vi.mock("../../services/funMessenger", () => ({
 }))
 
 vi.mock("../../adt/conections", () => ({
-  getClient: vi.fn()
+  getOrCreateClient: vi.fn()
 }))
 
 vi.mock("../../adt/operations/AdtObjectFinder", () => ({

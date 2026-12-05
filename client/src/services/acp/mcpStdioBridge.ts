@@ -1,9 +1,11 @@
 // Relays MCP traffic between an agent speaking stdio and the local ABAP FS MCP HTTP server, for
 // ACP agents that only accept stdio MCP servers. stdout carries protocol messages only.
-import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js"
-import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js"
+import { StdioServerTransport } from "@modelcontextprotocol/server/stdio"
+import { StreamableHTTPClientTransport } from "@modelcontextprotocol/client"
 
 const BRIDGE_TOKEN_ENV = "ABAPFS_MCP_TOKEN"
+// Upper bound for a natural exit once both sides are closed
+const EXIT_FALLBACK_MS = 2000
 
 function fail(message: string): never {
   process.stderr.write(`abap-fs mcp bridge: ${message}\n`)
@@ -34,8 +36,16 @@ async function main() {
   server.onmessage = message => {
     agent.send(message).catch(error => process.stderr.write(`abap-fs mcp bridge: ${error}\n`))
   }
-  agent.onclose = () => void server.close().finally(() => process.exit(0))
-  server.onclose = () => void agent.close().finally(() => process.exit(0))
+  // Exit by letting the event loop drain: process.exit() while the HTTP transport is still tearing
+  // down its connection trips a libuv assertion on Windows. The unref'd timer only fires when
+  // something else (e.g. a still-open stdin) keeps the process alive.
+  const closeThenExit = (other: { close(): Promise<void> }) => () =>
+    void other.close().finally(() => {
+      process.exitCode = 0
+      setTimeout(() => process.exit(0), EXIT_FALLBACK_MS).unref()
+    })
+  agent.onclose = closeThenExit(server)
+  server.onclose = closeThenExit(agent)
   agent.onerror = error => process.stderr.write(`abap-fs mcp bridge: ${error}\n`)
   server.onerror = error => process.stderr.write(`abap-fs mcp bridge: ${error}\n`)
 

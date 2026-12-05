@@ -1,4 +1,7 @@
 vi.mock("vscode", () => ({
+  MarkdownString: class {
+    constructor(public value: string) {}
+  },
   LanguageModelTextPart: vi.fn().mockImplementation(function (text: string) {
     return { text }
   }),
@@ -21,6 +24,7 @@ describe("SapTestSetupTool", () => {
     expect(result.invocationMessage).toBe(
       "Discovering ABAP FS SAP Testing Factory and how to enable it"
     )
+    expect(result.confirmationMessages.title).toBe("SAP Testing Setup")
   })
 
   it("returns the testing overview and setup guidance", async () => {

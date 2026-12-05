@@ -2,7 +2,7 @@ import * as vscode from "vscode"
 import { funWindow as window } from "./funMessenger"
 import { ADTClient } from "abap-adt-api"
 import { log } from "../lib"
-import { getClient } from "../adt/conections"
+import { getOrCreateClient } from "../adt/conections"
 import { fetchWhereUsedData, buildGraphData, mergeGraphData, applyFilters } from "./dependencyGraph"
 import { AdtObjectFinder } from "../adt/operations/AdtObjectFinder"
 import { getSearchService } from "./abapSearchService"
@@ -793,9 +793,9 @@ export class WebviewManager {
         case "openObject":
           // Open ABAP object in editor at the exact usage location
           try {
-            // AdtObjectFinder and getClient imported statically above
+            // AdtObjectFinder and getOrCreateClient imported statically above
             const finder = new AdtObjectFinder(connectionId)
-            const client = getClient(connectionId.toLowerCase())
+            const client = await getOrCreateClient(connectionId.toLowerCase())
             let adtUri = message.uri || message.objectUri || message.adtUri
             let snippetLine = message.line
             let snippetColumn = message.column

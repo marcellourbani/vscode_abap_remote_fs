@@ -1,4 +1,4 @@
-import { getClient } from "../adt/conections"
+import { getOrCreateClient } from "../adt/conections"
 import { RemoteManager } from "../config"
 
 /**
@@ -153,10 +153,7 @@ export async function getSAPSystemInfo(
   // static imports used instead
 
   // Get client and config
-  const client = getClient(connectionId)
-  if (!client) {
-    throw new Error(`No client found for connection: ${connectionId}`)
-  }
+  const client = await getOrCreateClient(connectionId)
 
   const connectionConfig = RemoteManager.get().byId(connectionId)
   if (!connectionConfig) {

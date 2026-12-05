@@ -429,18 +429,17 @@ describe("ChatWebviewProvider: editor and attachment tracking", () => {
 })
 
 describe("ChatWebviewProvider: markdown rendering and misc messages", () => {
-  it("renders markdown for history items in one batch", async () => {
-    const { send, last } = createChatHarness()
-    await send({
-      type: "renderMarkdown",
-      items: [
-        { index: 0, text: "**bold**" },
-        { index: 5, text: "plain text" }
-      ]
-    })
-    const { items } = last("markdownRendered")
-    expect(items[0]).toEqual({ index: 0, html: expect.stringContaining("<strong>bold</strong>") })
-    expect(items[1]).toEqual({ index: 5, html: expect.stringContaining("plain text") })
+  it("loads local Markdown scripts under the webview CSP", () => {
+    const { webview } = createChatHarness()
+    expect(webview.html).toMatch(
+      /<script nonce="[A-Za-z0-9]+" src="[^"]*marked\.umd\.js"><\/script>/
+    )
+    expect(webview.html).toMatch(
+      /<script nonce="[A-Za-z0-9]+" src="[^"]*chatMarkdown\.js"><\/script>/
+    )
+    expect(webview.html).not.toContain("{{MARKED_URI}}")
+    expect(webview.html).not.toContain("{{CHAT_MARKDOWN_URI}}")
+    expect(webview.html).not.toContain("markdownRendered")
   })
 
   it("executes a command requested by the webview", async () => {

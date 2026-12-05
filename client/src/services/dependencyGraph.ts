@@ -1,6 +1,6 @@
 import * as vscode from "vscode"
 import { funWindow as window } from "./funMessenger"
-import { getClient, getOrCreateRoot } from "../adt/conections"
+import { getOrCreateClient, getOrCreateRoot } from "../adt/conections"
 import { caughtToString, log } from "../lib"
 import { type UsageReference } from "abap-adt-api"
 import { WebviewManager } from "./webviewManager"
@@ -152,7 +152,7 @@ export async function fetchWhereUsedData(
   line?: number,
   character?: number
 ): Promise<UsageReference[]> {
-  const client = getClient(connectionId.toLowerCase())
+  const client = await getOrCreateClient(connectionId.toLowerCase())
 
   try {
     const references = await client.statelessClone.usageReferences(

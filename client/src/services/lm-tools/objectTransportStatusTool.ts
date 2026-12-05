@@ -10,8 +10,16 @@ class GetObjectTransportStatusTool implements vscode.LanguageModelTool<ObjectTra
   async prepareInvocation(
     options: vscode.LanguageModelToolInvocationPrepareOptions<ObjectTransportStatusInput>
   ) {
+    const { source, connectionId } = options.input
+    const confirmationMessages = {
+      title: "Check Object Transport Status",
+      message: new vscode.MarkdownString(
+        `Check target transport status of \`${String(source).slice(0, 200)}\` on connection \`${connectionId}\``
+      )
+    }
     return {
-      invocationMessage: `Checking target transport status for ${options.input.source} on ${options.input.connectionId}`
+      invocationMessage: `Checking target transport status for ${source} on ${connectionId}`,
+      confirmationMessages
     }
   }
 

@@ -1,6 +1,9 @@
 import { vi, type Mock } from "vitest"
 
 vi.mock("vscode", () => ({
+  MarkdownString: class {
+    constructor(public value: string) {}
+  },
   LanguageModelToolResult: vi.fn().mockImplementation(function (parts: any[]) {
     return { parts }
   }),
@@ -61,6 +64,16 @@ const actions = [
     }
   }
 ] as const
+
+describe("GetRepositoryWorkflowTool prepareInvocation", () => {
+  it.each(actions)("returns confirmationMessages for $action", async ({ action, input }) => {
+    const prepared: any = await new GetRepositoryWorkflowTool().prepareInvocation({
+      input: { workflowId: "workflow-1", assistedApplyAction: action, ...input }
+    } as any)
+    expect(prepared.confirmationMessages.title).toBeTruthy()
+    expect(prepared.confirmationMessages.message.value).toContain("workflow-1")
+  })
+})
 
 describe("GetRepositoryWorkflowTool Copilot-assisted apply authorization", () => {
   const store = {

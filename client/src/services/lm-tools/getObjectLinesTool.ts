@@ -9,7 +9,7 @@ import { assertToolInvocationAuthorized } from "./toolGuard"
 import { registerToolWithRegistry } from "./toolRegistry"
 import { funWindow as window } from "../funMessenger"
 import { getSearchService } from "../abapSearchService"
-import { abapUri, getClient } from "../../adt/conections"
+import { abapUri, getOrCreateClient } from "../../adt/conections"
 import { logTelemetry } from "../telemetry"
 import {
   getOptimalObjectURI,
@@ -39,7 +39,7 @@ async function getCompleteTableStructure(
   version: SourceVersion
 ): Promise<string> {
   try {
-    const client = getClient(connectionId)
+    const client = await getOrCreateClient(connectionId)
 
     const mainTableURI = getOptimalObjectURI("TABL/TA", objectUri)
     let mainStructure = ""
@@ -321,7 +321,7 @@ export class GetABAPObjectLinesTool implements vscode.LanguageModelTool<IGetABAP
           objectInfo.type === "TTYP")
       ) {
         try {
-          const client = getClient(actualConnectionId)
+          const client = await getOrCreateClient(actualConnectionId)
 
           let completeStructure = ""
 
@@ -369,7 +369,7 @@ export class GetABAPObjectLinesTool implements vscode.LanguageModelTool<IGetABAP
       }
 
       // Standard object processing for non-table objects
-      const client = getClient(actualConnectionId)
+      const client = await getOrCreateClient(actualConnectionId)
 
       let sourceContent = ""
       let uriUsed = ""

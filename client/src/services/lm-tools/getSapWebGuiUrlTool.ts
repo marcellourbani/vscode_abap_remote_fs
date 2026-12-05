@@ -22,10 +22,18 @@ export class GetSapWebGuiUrlTool implements vscode.LanguageModelTool<IGetSapWebG
     _token: vscode.CancellationToken
   ) {
     const { connectionId, transaction } = options.input
+    const confirmationMessages = {
+      title: "Get SAP WebGUI URL",
+      message: new vscode.MarkdownString(
+        `Get SAP WebGUI URL for connection: \`${connectionId}\`` +
+          (transaction ? ` (transaction: \`${transaction.slice(0, 200)}\`)` : "")
+      )
+    }
     return {
       invocationMessage: transaction
         ? `Getting SAP WebGUI URL for ${transaction} on ${connectionId}`
-        : `Getting SAP WebGUI URL for ${connectionId}`
+        : `Getting SAP WebGUI URL for ${connectionId}`,
+      confirmationMessages
     }
   }
 

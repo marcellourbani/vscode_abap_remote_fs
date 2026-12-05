@@ -322,10 +322,22 @@ export class WorkbookCellSettingsTool implements vscode.LanguageModelTool<IWorkb
   ) {
     const file = path.basename(options.input?.filePath ?? "") || "workbook"
     const count = options.input?.cells?.length ?? 0
+    const confirmationMessages = count
+      ? {
+          title: "Update Workbook Cell Settings",
+          message: new vscode.MarkdownString(
+            `Update settings (name, system, row limit) of ${count} cell(s) in workbook \`${file}\``
+          )
+        }
+      : {
+          title: "Read Workbook Cell Settings",
+          message: new vscode.MarkdownString(`Read the cell settings of workbook \`${file}\``)
+        }
     return {
       invocationMessage: count
         ? `Updating settings of ${count} cell(s) in ${file}`
-        : `Reading cell settings of ${file}`
+        : `Reading cell settings of ${file}`,
+      confirmationMessages
     }
   }
 

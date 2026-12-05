@@ -26,7 +26,7 @@ import { funWindow as window } from "../services/funMessenger"
 import { quickPick } from "../lib"
 import { addRepo, repoCredentials } from "../scm/abapGit"
 import { isNone, none, isSome } from "fp-ts/lib/Option"
-import { getClient, ADTSCHEME, getOrCreateClient } from "../adt/conections"
+import { ADTSCHEME, getOrCreateClient } from "../adt/conections"
 import { AdtObjectFinder, createUri } from "../adt/operations/AdtObjectFinder"
 import { packageUri } from "../adt/packageUri"
 
@@ -65,7 +65,7 @@ class AbapGit {
     return client.gitUnlinkRepo(repo.key)
   }
   private async getServerItem(connId: string) {
-    const repos = await getClient(connId).gitRepos()
+    const repos = await (await getOrCreateClient(connId)).gitRepos()
     const item: ServerItem = {
       tag: "server",
       connId,
@@ -114,9 +114,9 @@ class AbapGit {
     const folders = (workspace.workspaceFolders || []).filter(f => f.uri.scheme === ADTSCHEME)
     for (const f of folders) {
       const connId = f.uri.authority
-      await getOrCreateClient(connId)
       try {
-        if (await getClient(connId).featureDetails("abapGit Repositories"))
+        const client = await getOrCreateClient(connId)
+        if (await client.featureDetails("abapGit Repositories"))
           servers.push(await this.getServerItem(connId))
         else nogits.push(this.getNoGitItem(connId))
       } catch (error) {
@@ -174,7 +174,7 @@ class AbapGitProvider implements TreeDataProvider<TreeItem> {
   private async reveal(repoItem: AbapGitItem) {
     const pkg = repoItem.repo.sapPackage
     const server = this.repoServer(repoItem)
-    const candidates = await getClient(server.connId).searchObject(pkg, "DEVC")
+    const candidates = await (await getOrCreateClient(server.connId)).searchObject(pkg, "DEVC")
     const found = candidates.find(c => c["adtcore:name"] === pkg)
     if (!found) return
 
@@ -194,7 +194,7 @@ class AbapGitProvider implements TreeDataProvider<TreeItem> {
 
   private async pull(repoItem: AbapGitItem) {
     if (!(await confirmPull(repoItem.repo.sapPackage))) return
-    const client = getClient(this.repoServer(repoItem).connId)
+    const client = await getOrCreateClient(this.repoServer(repoItem).connId)
 
     const uri = await packageUri(client, repoItem.repo.sapPackage)
     const transport = await selectTransport(uri, repoItem.repo.sapPackage, client)
@@ -228,7 +228,7 @@ class AbapGitProvider implements TreeDataProvider<TreeItem> {
     )
     if (answer !== confirm) return
     const server = this.repoServer(repoItem)
-    await this.git.unlink(repoItem.repo, getClient(server.connId))
+    await this.git.unlink(repoItem.repo, await getOrCreateClient(server.connId))
     await this.refresh()
   }
 
@@ -315,7 +315,7 @@ class AbapGitProvider implements TreeDataProvider<TreeItem> {
       })
       if (!repoUrl) return
 
-      const client = getClient(item.connId)
+      const client = await getOrCreateClient(item.connId)
 
       const repoaccess = await this.getRemoteInfo(repoUrl, client)
 

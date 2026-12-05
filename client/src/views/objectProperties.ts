@@ -17,7 +17,7 @@ import { isAbapStat } from "abapfs"
 import { type LockStatus } from "abapfs"
 import { type AbapObject } from "abapobject"
 import { AbapFsCommands } from "../commands"
-import { getClient, uriRoot, abapUri } from "../adt/conections"
+import { getOrCreateClient, uriRoot, abapUri } from "../adt/conections"
 import { caughtToString, log } from "../lib"
 import { AbapRevisionService, revLabel } from "../scm/abaprevisions/abaprevisionservice"
 import { revisionUri } from "../scm/abaprevisions/documentprovider"
@@ -306,7 +306,7 @@ const resolveTransportInfo = async (
   object: AbapObject
 ): Promise<TransportInfo | undefined> => {
   try {
-    return await getClient(connId).transportInfo(object.contentsPath(), "", "")
+    return await (await getOrCreateClient(connId)).transportInfo(object.contentsPath(), "", "")
   } catch {
     return undefined
   }
@@ -576,6 +576,7 @@ export class ObjectPropertyProvider implements TreeDataProvider<PropertyNode>, D
       }
     }
 
+    const client = await getOrCreateClient(uri.authority)
     const root = uriRoot(uri)
     const node = await root.getNodeAsync(uri.path)
     if (!isAbapStat(node)) {
@@ -597,8 +598,7 @@ export class ObjectPropertyProvider implements TreeDataProvider<PropertyNode>, D
     ])
 
     const transport = currentTransport(lockStatus, transportInfo)
-    const user =
-      (lockStatus.status === "locked" && lockStatus.CORRUSER) || getClient(uri.authority).username
+    const user = (lockStatus.status === "locked" && lockStatus.CORRUSER) || client.username
 
     return {
       items: this.buildItems(

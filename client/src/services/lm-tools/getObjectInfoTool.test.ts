@@ -16,7 +16,7 @@ vi.mock("vscode", () => ({
 }))
 
 vi.mock("../../adt/conections", () => ({
-  getClient: vi.fn(),
+  getOrCreateClient: vi.fn(),
   abapUri: vi.fn()
 }))
 vi.mock("../telemetry", () => ({ logTelemetry: vi.fn() }))
@@ -60,7 +60,7 @@ vi.mock("./toolGuard", () => ({
 
 import { GetABAPObjectInfoTool } from "./getObjectInfoTool"
 import { getSearchService } from "../abapSearchService"
-import { getClient, abapUri } from "../../adt/conections"
+import { getOrCreateClient, abapUri } from "../../adt/conections"
 import { funWindow as window } from "../funMessenger"
 import { logTelemetry } from "../telemetry"
 import { getOptimalObjectURI, getObjectEnhancements, getCompleteTableStructure } from "./shared"
@@ -81,7 +81,7 @@ describe("GetABAPObjectInfoTool", () => {
     tool = new GetABAPObjectInfoTool()
     vi.clearAllMocks()
     ;(getSearchService as Mock).mockReturnValue(mockSearcher)
-    ;(getClient as Mock).mockReturnValue(mockClient)
+    ;(getOrCreateClient as Mock).mockResolvedValue(mockClient)
     ;(window as any).activeTextEditor = undefined
   })
 

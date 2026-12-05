@@ -1,7 +1,7 @@
 // The bridge is a standalone script that starts on import, so each test imports a fresh copy.
 const transports = vi.hoisted(() => ({ agent: [] as any[], server: [] as any[] }))
 
-vi.mock("@modelcontextprotocol/sdk/server/stdio.js", () => ({
+vi.mock("@modelcontextprotocol/server/stdio", () => ({
   StdioServerTransport: class {
     send = vi.fn(async (_message: Record<string, unknown>) => {})
     start = vi.fn(async () => {})
@@ -14,7 +14,7 @@ vi.mock("@modelcontextprotocol/sdk/server/stdio.js", () => ({
     }
   }
 }))
-vi.mock("@modelcontextprotocol/sdk/client/streamableHttp.js", () => ({
+vi.mock("@modelcontextprotocol/client", () => ({
   StreamableHTTPClientTransport: class {
     send = vi.fn(async (_message: Record<string, unknown>) => {})
     start = vi.fn(async () => {})
@@ -55,7 +55,9 @@ describe("MCP stdio bridge", () => {
     stderr = vi.spyOn(process.stderr, "write").mockReturnValue(true)
   })
   afterEach(() => {
+    vi.useRealTimers()
     vi.restoreAllMocks()
+    process.exitCode = undefined
     process.argv = savedArgv
     if (savedToken === undefined) delete process.env.ABAPFS_MCP_TOKEN
     else process.env.ABAPFS_MCP_TOKEN = savedToken
@@ -127,12 +129,17 @@ describe("MCP stdio bridge", () => {
     ["agent", "server"],
     ["server", "agent"]
   ] as const)(
-    "closes the %s side when the %s side closes, then exits cleanly",
+    "closes the %s side when the %s side closes, then lets the process exit cleanly",
     async (closing, other) => {
       const bridge = await startBridge()
+      vi.useFakeTimers()
       bridge[closing].onclose()
-      await flush()
+      await vi.advanceTimersByTimeAsync(0)
       expect(bridge[other].close).toHaveBeenCalled()
+      expect(process.exitCode).toBe(0)
+      expect(exit).not.toHaveBeenCalled()
+      // forced only if something keeps the process alive
+      await vi.advanceTimersByTimeAsync(2000)
       expect(exit).toHaveBeenCalledWith(0)
     }
   )

@@ -98,6 +98,24 @@ describe("ABAPFSDocumentationTool", () => {
       )
       expect(result.invocationMessage).toContain("timeout")
     })
+
+    it("returns confirmationMessages for every action", async () => {
+      for (const action of [
+        "get_documentation",
+        "search_documentation",
+        "get_settings",
+        "search_settings"
+      ]) {
+        const result: any = await tool.prepareInvocation(
+          makeOptions({ action, searchQuery: "abc" }),
+          mockToken
+        )
+        expect(result.confirmationMessages.title).toBe("ABAP FS Documentation")
+        expect(result.confirmationMessages.message.text).toContain(
+          action.startsWith("search") ? "abc" : "lines 1-50"
+        )
+      }
+    })
   })
 
   describe("invoke - get_documentation", () => {

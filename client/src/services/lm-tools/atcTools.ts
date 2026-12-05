@@ -9,7 +9,7 @@ import { registerToolWithRegistry } from "./toolRegistry"
 import { funWindow as window } from "../funMessenger"
 import { getSearchService } from "../abapSearchService"
 import { logTelemetry } from "../telemetry"
-import { getClient, getOrCreateRoot, abapUri } from "../../adt/conections"
+import { getOrCreateClient, getOrCreateRoot, abapUri } from "../../adt/conections"
 import { packageUri } from "../../adt/packageUri"
 import { atcProvider } from "../../views/abaptestcockpit"
 import { getATCDecorations } from "../../views/abaptestcockpit/decorations"
@@ -223,7 +223,16 @@ export class RunATCAnalysisTool implements vscode.LanguageModelTool<IRunATCAnaly
 
     resultRange(options.input)
     if (options.input.resultId !== undefined) {
-      return { invocationMessage: "Reading cached ATC findings..." }
+      return {
+        invocationMessage: "Reading cached ATC findings...",
+        confirmationMessages: {
+          title: "Read Cached ATC Findings",
+          message: new vscode.MarkdownString(
+            `Read cached ATC findings for result \`${String(options.input.resultId).slice(0, 200)}\`` +
+              (connectionId ? ` (connection: ${connectionId})` : "")
+          )
+        }
+      }
     }
 
     // Validate: must have objectUri, objectName+connectionId, or useActiveFile
@@ -337,7 +346,7 @@ export class RunATCAnalysisTool implements vscode.LanguageModelTool<IRunATCAnaly
         }
 
         if (scope === "package") {
-          targetAdtPath = await packageUri(getClient(actualConnectionId), objectName)
+          targetAdtPath = await packageUri(await getOrCreateClient(actualConnectionId), objectName)
           targetUri = vscode.Uri.parse(`adt://${actualConnectionId}${targetAdtPath}`)
         } else if (scope === "transport") {
           targetAdtPath = `/sap/bc/adt/cts/transportrequests/${encodeURIComponent(objectName)}`
@@ -506,7 +515,7 @@ export class RunATCAnalysisTool implements vscode.LanguageModelTool<IRunATCAnaly
       ])
     }
 
-    const client = getClient(connectionId)
+    const client = await getOrCreateClient(connectionId)
     const doc = await client.atcDocumentation(docUri)
 
     // Strip HTML tags to get plain text for the AI
@@ -553,7 +562,7 @@ export class RunATCAnalysisTool implements vscode.LanguageModelTool<IRunATCAnaly
 
     let variants: AtcVariant[]
     try {
-      const client = getClient(connectionId.toLowerCase())
+      const client = await getOrCreateClient(connectionId.toLowerCase())
       variants = await listAtcVariants(client, query, maxItems)
     } catch (error) {
       return new vscode.LanguageModelToolResult([

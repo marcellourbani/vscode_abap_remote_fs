@@ -54,7 +54,6 @@ import { SapSystemValidator } from "./services/sapSystemValidator"
 import { listAdtFeedsCommand } from "./commands/listAdtFeeds"
 import { validateSubagentsOnStartup } from "./services/lm-tools/subagentConfigTool"
 import { initializeMcpServer, startMcpServerCommand } from "./services/mcpServer"
-import { registerChatTools } from "./adt/ai/tools"
 import { initializeEnhancementDecorations } from "./views/enhancementDecorations"
 import { initializeBlameGutter } from "./views/blameGutter"
 import { clearSystemInfoCache } from "./services/sapSystemInfo"
@@ -446,7 +445,6 @@ export async function activate(ctx: ExtensionContext): Promise<AbapFsApi> {
   } catch (error) {
     log(`⚠️ Blame gutter initialization failed: ${error}`)
   }
-  registerChatTools(context)
 
   try {
     registerAcpFeature(context)

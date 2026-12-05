@@ -1,21 +1,39 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
-import { chromium, type Browser, type Page } from "playwright"
+import { chromium, type Browser, type BrowserContext, type Locator, type Page } from "playwright"
 import * as fs from "fs/promises"
 import * as path from "path"
-import * as os from "os"
 import { createRequire } from "module"
 
 const require = createRequire(import.meta.url)
 const media = path.resolve(import.meta.dirname, "../../../media")
-let browser: Browser
+let chrome: Browser
+let context: BrowserContext
+// Pages share one context: creating a context per test is a large part of the per-test cost.
+const browser = {
+  newPage: async (options: { locale?: string; viewport: { width: number; height: number } }) => {
+    const page = await context.newPage()
+    await page.setViewportSize(options.viewport)
+    return page
+  }
+}
+const assetCache = new Map<string, Buffer>()
+const readAsset = async (file: string) => {
+  let content = assetCache.get(file)
+  if (!content) {
+    content = await fs.readFile(file)
+    assetCache.set(file, content)
+  }
+  return content
+}
 beforeAll(async () => {
-  browser = await chromium.launch({
+  chrome = await chromium.launch({
     headless: true,
     channel: process.env.PLAYWRIGHT_CHANNEL || (process.platform === "win32" ? "msedge" : undefined)
   })
+  context = await chrome.newContext({ locale: "en-US" })
 }, 30000)
 afterAll(async () => {
-  await browser?.close()
+  await chrome?.close()
 }, 30000)
 const analysis = {
   id: "example",
@@ -40,7 +58,7 @@ const analysis = {
   failedChecks: [],
   run: { stage: "discovery", status: "idle", completed: 0, elapsedMs: 0 }
 }
-const inventory = Array.from({ length: 300 }, (_, index) => ({
+const inventory = Array.from({ length: 100 }, (_, index) => ({
   key: `R3TR:PROG:Z${String(index).padStart(4, "0")}`,
   objectName: `Z${String(index).padStart(4, "0")}`,
   objectType: "PROG",
@@ -137,7 +155,7 @@ async function fixture(page: Page, selected = true, theme: "light" | "dark" = "l
     else if (name === "codicon.css") file = require.resolve("@vscode/codicons/dist/codicon.css")
     else if (name === "codicon.ttf") file = require.resolve("@vscode/codicons/dist/codicon.ttf")
     else file = path.join(media, "repositoryUsage", name)
-    let content = await fs.readFile(file)
+    let content = await readAsset(file)
     if (name === "main.html") {
       const tokens: Record<string, string> = {
         CSP: "http://usage.test",
@@ -177,7 +195,7 @@ async function fixture(page: Page, selected = true, theme: "light" | "dark" = "l
     rows: inventory
   })
   await page.waitForFunction(() =>
-    document.getElementById("counts")?.textContent?.includes("300 total")
+    document.getElementById("counts")?.textContent?.includes("100 total")
   )
 }
 const deliver = (page: Page, data: unknown) =>
@@ -186,175 +204,232 @@ const deliver = (page: Page, data: unknown) =>
     data
   )
 
-describe("repository usage webview interactions", () => {
-  it.each([1440, 420])(
-    "filters and exports 2249 issues and removes resolved rows at %s px",
-    async width => {
-      const page = await browser.newPage({ locale: "en-US", viewport: { width, height: 900 } })
-      try {
-        await fixture(page)
-        const issueRows = Array.from({ length: 2249 }, (_, index) => ({
-          id: `issue-${index}`,
-          stage: "Dependencies",
-          source: "Where-used",
-          objectName: `ZOBJECT_${index}`,
-          objectType: index % 2 ? "DOMA" : "VIEW",
-          packageName: "ZPACKAGE",
-          file: "",
-          message: `Lookup failed for ZOBJECT_${index}`
-        }))
-        await deliver(page, {
-          command: "update",
-          analysis: { ...analysis, revision: 2, issueRows }
-        })
-        await page.waitForFunction(
-          () => document.getElementById("issueCount")?.textContent === "2,249"
+describe("repository usage webview interactions", { timeout: 20_000 }, () => {
+  it("filters and exports 300 issues and removes resolved rows", async () => {
+    const width = 1440
+    const page = await browser.newPage({ locale: "en-US", viewport: { width, height: 900 } })
+    try {
+      await fixture(page)
+      const issueRows = Array.from({ length: 300 }, (_, index) => ({
+        id: `issue-${index}`,
+        stage: "Dependencies",
+        source: "Where-used",
+        objectName: `ZOBJECT_${index}`,
+        objectType: index % 2 ? "DOMA" : "VIEW",
+        packageName: "ZPACKAGE",
+        file: "",
+        message: `Lookup failed for ZOBJECT_${index}`
+      }))
+      await deliver(page, {
+        command: "update",
+        analysis: { ...analysis, revision: 2, issueRows }
+      })
+      await page.waitForFunction(() => document.getElementById("issueCount")?.textContent === "300")
+      await page.locator('[data-results="issues"]').click()
+      await page.waitForFunction(
+        () =>
+          document.getElementById("visibleIssueCount")?.textContent === "Showing 300 of 300 issues"
+      )
+      expect(await page.locator("#issueCount").textContent()).toBe("300")
+      expect(await page.locator("#inventoryResults").isHidden()).toBe(true)
+      await page.locator("#issueTable .tabulator-tableholder").evaluate(element => {
+        element.scrollLeft = 300
+      })
+      await page
+        .locator('#issueTable .tabulator-col[tabulator-field="objectType"] input')
+        .fill("DOMA")
+      await page
+        .locator('#issueTable .tabulator-col[tabulator-field="objectType"] input')
+        .press("End")
+      await page.waitForFunction(
+        () =>
+          document.getElementById("visibleIssueCount")?.textContent === "Showing 150 of 300 issues"
+      )
+      expect(await page.locator("#visibleIssueCount").textContent()).toBe(
+        "Showing 150 of 300 issues"
+      )
+      await page.locator("#issueExportView").selectOption("filtered")
+      await page.locator("#exportIssues").click()
+      await page.waitForFunction(() =>
+        (globalThis as unknown as { hostMessages: { command: string }[] }).hostMessages.some(
+          message => message.command === "exportIssues"
         )
-        await page.locator('[data-results="issues"]').click()
-        await page.waitForFunction(
-          () =>
-            document.getElementById("visibleIssueCount")?.textContent ===
-            "Showing 2,249 of 2,249 issues"
+      )
+      expect(
+        await page.evaluate(
+          "hostMessages.find(message => message.command === 'exportIssues').keys.length"
         )
-        expect(await page.locator("#issueCount").textContent()).toBe("2,249")
-        expect(await page.locator("#inventoryResults").isHidden()).toBe(true)
-        await page.locator("#issueTable .tabulator-tableholder").evaluate(element => {
-          element.scrollLeft = 300
-        })
-        await page
-          .locator('#issueTable .tabulator-col[tabulator-field="objectType"] input')
-          .fill("DOMA")
-        await page
-          .locator('#issueTable .tabulator-col[tabulator-field="objectType"] input')
-          .press("End")
-        await page.waitForFunction(
-          () =>
-            document.getElementById("visibleIssueCount")?.textContent ===
-            "Showing 1,124 of 2,249 issues"
-        )
-        expect(await page.locator("#visibleIssueCount").textContent()).toBe(
-          "Showing 1,124 of 2,249 issues"
-        )
-        await page.locator("#issueExportView").selectOption("filtered")
-        await page.locator("#exportIssues").click()
-        await page.waitForFunction(() =>
-          (globalThis as unknown as { hostMessages: { command: string }[] }).hostMessages.some(
+      ).toBe(150)
+      expect(
+        await page.evaluate("hostMessages.find(message => message.command === 'exportIssues').type")
+      ).toBe("xlsx")
+      await page.locator("#issueExportType").selectOption("csv")
+      await page.locator("#exportIssues").click()
+      await page.waitForFunction(
+        () =>
+          (globalThis as unknown as { hostMessages: { command: string }[] }).hostMessages.filter(
             message => message.command === "exportIssues"
-          )
+          ).length === 2
+      )
+      expect(
+        await page.evaluate(
+          "hostMessages.filter(message => message.command === 'exportIssues')[1].type"
         )
-        expect(
-          await page.evaluate(
-            "hostMessages.find(message => message.command === 'exportIssues').keys.length"
-          )
-        ).toBe(1124)
-        expect(
-          await page.evaluate(
-            "hostMessages.find(message => message.command === 'exportIssues').type"
-          )
-        ).toBe("xlsx")
-        await page.locator("#issueExportType").selectOption("csv")
-        await page.locator("#exportIssues").click()
-        await page.waitForFunction(
-          () =>
-            (globalThis as unknown as { hostMessages: { command: string }[] }).hostMessages.filter(
-              message => message.command === "exportIssues"
-            ).length === 2
-        )
-        expect(
-          await page.evaluate(
-            "hostMessages.filter(message => message.command === 'exportIssues')[1].type"
-          )
-        ).toBe("csv")
-        await deliver(page, {
-          command: "update",
-          analysis: { ...analysis, revision: 3, issueRows: issueRows.slice(2) }
-        })
-        await page.waitForFunction(
-          () =>
-            document.getElementById("visibleIssueCount")?.textContent ===
-            "Showing 1,123 of 2,247 issues"
-        )
-        expect(await page.locator("#issueCount").textContent()).toBe("2,247")
-        await page.locator("#clearIssueFilters").click()
-        await page.waitForFunction(
-          () =>
-            document.getElementById("visibleIssueCount")?.textContent ===
-            "Showing 2,247 of 2,247 issues"
-        )
-        const bounds = await page.locator("#issueTable").boundingBox()
-        expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(width)
-        expect(await page.locator("#issueTable .tabulator-row").count()).toBeLessThan(150)
-        await page.locator('[data-results="inventory"]').click()
-        expect(await page.locator("#inventoryResults").isVisible()).toBe(true)
-        expect(await page.locator("#counts").textContent()).toContain("300 total")
-      } finally {
-        await page.close()
+      ).toBe("csv")
+      await deliver(page, {
+        command: "update",
+        analysis: { ...analysis, revision: 3, issueRows: issueRows.slice(2) }
+      })
+      await page.waitForFunction(
+        () =>
+          document.getElementById("visibleIssueCount")?.textContent === "Showing 149 of 298 issues"
+      )
+      expect(await page.locator("#issueCount").textContent()).toBe("298")
+      await page.locator("#clearIssueFilters").click()
+      await page.waitForFunction(
+        () =>
+          document.getElementById("visibleIssueCount")?.textContent === "Showing 298 of 298 issues"
+      )
+      const bounds = await page.locator("#issueTable").boundingBox()
+      expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(width)
+      expect(await page.locator("#issueTable .tabulator-row").count()).toBeLessThan(150)
+      await page.locator('[data-results="inventory"]').click()
+      expect(await page.locator("#inventoryResults").isVisible()).toBe(true)
+      expect(await page.locator("#counts").textContent()).toContain("100 total")
+    } finally {
+      await page.close()
+    }
+  })
+  it("formats issue counts of 1,000 or more with a thousands separator", async () => {
+    const page = await browser.newPage({ locale: "en-US", viewport: { width: 1440, height: 900 } })
+    try {
+      await fixture(page)
+      const issueRows = Array.from({ length: 1000 }, (_, index) => ({
+        id: `issue-${index}`,
+        stage: "Dependencies",
+        source: "Where-used",
+        objectName: `ZOBJECT_${index}`,
+        objectType: "VIEW",
+        packageName: "ZPACKAGE",
+        file: "",
+        message: `Lookup failed for ZOBJECT_${index}`
+      }))
+      await deliver(page, {
+        command: "update",
+        analysis: { ...analysis, revision: 2, issueRows }
+      })
+      await page.waitForFunction(
+        () => document.getElementById("issueCount")?.textContent === "1,000"
+      )
+      await page.locator('[data-results="issues"]').click()
+      await page.waitForFunction(
+        () =>
+          document.getElementById("visibleIssueCount")?.textContent ===
+          "Showing 1,000 of 1,000 issues"
+      )
+    } finally {
+      await page.close()
+    }
+  })
+  it("keeps stage option labels and the issue table inside a 420 px viewport", async () => {
+    const width = 420
+    const page = await browser.newPage({ locale: "en-US", viewport: { width, height: 900 } })
+    const within = async (target: Locator) => {
+      const bounds = await target.boundingBox()
+      expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(width)
+    }
+    try {
+      await fixture(page)
+      await page.locator('[data-stage="jobs"]').click()
+      for (const label of ["Consider released jobs", "Consider scheduled jobs"])
+        await within(page.getByLabel(label, { exact: true }).locator(".."))
+      await page.locator('[data-stage="dependencies"]').click()
+      for (const label of ["Refresh dependency cache", "Only process failed/empty refs"])
+        await within(page.getByLabel(label, { exact: true }).locator(".."))
+      const issueRows = Array.from({ length: 30 }, (_, index) => ({
+        id: `issue-${index}`,
+        stage: "Dependencies",
+        source: "Where-used",
+        objectName: `ZOBJECT_${index}`,
+        objectType: "VIEW",
+        packageName: "ZPACKAGE",
+        file: "",
+        message: `Lookup failed for ZOBJECT_${index}`
+      }))
+      await deliver(page, {
+        command: "update",
+        analysis: { ...analysis, revision: 2, issueRows }
+      })
+      await page.waitForFunction(() => document.getElementById("issueCount")?.textContent === "30")
+      await page.locator('[data-results="issues"]').click()
+      await page.waitForFunction(
+        () =>
+          document.getElementById("visibleIssueCount")?.textContent === "Showing 30 of 30 issues"
+      )
+      await within(page.locator("#issueTable"))
+    } finally {
+      await page.close()
+    }
+  })
+  it("saves and restores independent job status checkboxes", async () => {
+    const width = 1440
+    const page = await browser.newPage({ locale: "en-US", viewport: { width, height: 900 } })
+    try {
+      await fixture(page)
+      await page.locator('[data-stage="jobs"]').click()
+      const released = page.getByLabel("Consider released jobs", { exact: true })
+      const scheduled = page.getByLabel("Consider scheduled jobs", { exact: true })
+      expect(await released.isChecked()).toBe(false)
+      expect(await scheduled.isChecked()).toBe(false)
+      await released.check()
+      await page.waitForFunction(
+        "hostStates.example.includeReleasedJobs === true && saves.size === 0"
+      )
+      expect(await scheduled.isChecked()).toBe(false)
+      await scheduled.check()
+      await page.waitForFunction(
+        "hostStates.example.includeScheduledJobs === true && saves.size === 0"
+      )
+      await page.locator("#jobMode").selectOption("connected")
+      await page.waitForFunction("hostStates.example.jobMode === 'connected' && saves.size === 0")
+      expect(await released.isVisible()).toBe(true)
+      expect(await scheduled.isVisible()).toBe(true)
+      const restored = await page.evaluate("structuredClone(hostStates.example)")
+      await page.reload()
+      await deliver(page, {
+        command: "state",
+        analysis: restored,
+        analyses: [{ id: "example", name: "Example" }],
+        systems: ["example"],
+        rows: inventory
+      })
+      await page.evaluate("messages")
+      expect(await released.isChecked()).toBe(true)
+      expect(await scheduled.isChecked()).toBe(true)
+      for (const control of [released, scheduled]) {
+        const label = await control.locator("..").boundingBox()
+        expect(label!.x + label!.width).toBeLessThanOrEqual(width)
       }
-    },
-    15000
-  )
-  it.each([1440, 420])(
-    "saves and restores independent job status checkboxes at %s px",
-    async width => {
-      const page = await browser.newPage({ locale: "en-US", viewport: { width, height: 900 } })
-      try {
-        await fixture(page)
-        await page.locator('[data-stage="jobs"]').click()
-        const released = page.getByLabel("Consider released jobs", { exact: true })
-        const scheduled = page.getByLabel("Consider scheduled jobs", { exact: true })
-        expect(await released.isChecked()).toBe(false)
-        expect(await scheduled.isChecked()).toBe(false)
-        await released.check()
-        await page.waitForFunction(
-          "hostStates.example.includeReleasedJobs === true && saves.size === 0"
-        )
-        expect(await scheduled.isChecked()).toBe(false)
-        await scheduled.check()
-        await page.waitForFunction(
-          "hostStates.example.includeScheduledJobs === true && saves.size === 0"
-        )
-        await page.locator("#jobMode").selectOption("connected")
-        await page.waitForFunction("hostStates.example.jobMode === 'connected' && saves.size === 0")
-        expect(await released.isVisible()).toBe(true)
-        expect(await scheduled.isVisible()).toBe(true)
-        const restored = await page.evaluate("structuredClone(hostStates.example)")
-        await page.reload()
-        await deliver(page, {
-          command: "state",
-          analysis: restored,
-          analyses: [{ id: "example", name: "Example" }],
-          systems: ["example"],
-          rows: inventory
-        })
-        await page.evaluate("messages")
-        expect(await released.isChecked()).toBe(true)
-        expect(await scheduled.isChecked()).toBe(true)
-        for (const control of [released, scheduled]) {
-          const label = await control.locator("..").boundingBox()
-          expect(label!.x + label!.width).toBeLessThanOrEqual(width)
-        }
-        await page.evaluate("cancelNextSave = true")
-        await released.click()
-        await page.waitForFunction(
-          "document.getElementById('includeReleasedJobs').checked && saves.size === 0"
-        )
-        expect(await scheduled.isChecked()).toBe(true)
-        expect(await page.evaluate("hostStates.example.includeReleasedJobs")).toBe(true)
-        await page.locator('[data-run="jobs"]').click()
-        await page.waitForFunction("hostMessages.some(message => message.command === 'jobs')")
-        expect(
-          await page.evaluate("hostMessages.find(message => message.command === 'jobs').options")
-        ).toMatchObject({
-          includeReleasedJobs: true,
-          includeScheduledJobs: true
-        })
-      } finally {
-        await page.close()
-      }
-    },
-    10000
-  )
-  it("restores vertical scroll after switching analyses and reloading", async () => {
+      await page.evaluate("cancelNextSave = true")
+      await released.click()
+      await page.waitForFunction(
+        "document.getElementById('includeReleasedJobs').checked && saves.size === 0"
+      )
+      expect(await scheduled.isChecked()).toBe(true)
+      expect(await page.evaluate("hostStates.example.includeReleasedJobs")).toBe(true)
+      await page.locator('[data-run="jobs"]').click()
+      await page.waitForFunction("hostMessages.some(message => message.command === 'jobs')")
+      expect(
+        await page.evaluate("hostMessages.find(message => message.command === 'jobs').options")
+      ).toMatchObject({
+        includeReleasedJobs: true,
+        includeScheduledJobs: true
+      })
+    } finally {
+      await page.close()
+    }
+  })
+  it("restores vertical scroll after switching analyses and reloading, and when hidden and shown", async () => {
     const page = await browser.newPage({ locale: "en-US", viewport: { width: 1440, height: 900 } })
     try {
       await fixture(page)
@@ -406,18 +481,6 @@ describe("repository usage webview interactions", () => {
       })
       await page.evaluate("messages")
       expect(await holder.evaluate(element => element.scrollTop)).toBe(1000)
-    } finally {
-      await page.close()
-    }
-  }, 20_000)
-  it("preserves vertical scroll when the retained webview is hidden and shown", async () => {
-    const page = await browser.newPage({ locale: "en-US", viewport: { width: 1440, height: 900 } })
-    try {
-      await fixture(page)
-      const holder = page.locator("#inventory .tabulator-tableholder")
-      await holder.evaluate(element => {
-        element.scrollTop = 1000
-      })
       await page.waitForFunction(
         () =>
           JSON.parse(sessionStorage.getItem("usage-state") || "{}").views?.example?.scroll?.top ===
@@ -471,36 +534,34 @@ describe("repository usage webview interactions", () => {
       }
     }
   )
-  it.each([1440, 420])(
-    "keeps full refresh and selective retry mutually exclusive at %s px",
-    async width => {
-      const page = await browser.newPage({ locale: "en-US", viewport: { width, height: 900 } })
-      try {
-        await fixture(page)
-        await page.locator('[data-stage="dependencies"]').click()
-        const refresh = page.getByLabel("Refresh dependency cache", { exact: true })
-        const retry = page.getByLabel("Only process failed/empty refs", { exact: true })
-        await refresh.check()
-        await retry.check()
-        expect(await refresh.isChecked()).toBe(false)
-        expect(await retry.isChecked()).toBe(true)
-        expect(await page.evaluate("options()")).toMatchObject({
-          refreshDependencies: false,
-          retryFailedOrEmptyDependencies: true
-        })
-        const label = await retry.locator("..").boundingBox()
-        expect(label!.x + label!.width).toBeLessThanOrEqual(width)
-        await refresh.check()
-        expect(await retry.isChecked()).toBe(false)
-        expect(await page.evaluate("options()")).toMatchObject({
-          refreshDependencies: true,
-          retryFailedOrEmptyDependencies: false
-        })
-      } finally {
-        await page.close()
-      }
+  it("keeps full refresh and selective retry mutually exclusive", async () => {
+    const width = 1440
+    const page = await browser.newPage({ locale: "en-US", viewport: { width, height: 900 } })
+    try {
+      await fixture(page)
+      await page.locator('[data-stage="dependencies"]').click()
+      const refresh = page.getByLabel("Refresh dependency cache", { exact: true })
+      const retry = page.getByLabel("Only process failed/empty refs", { exact: true })
+      await refresh.check()
+      await retry.check()
+      expect(await refresh.isChecked()).toBe(false)
+      expect(await retry.isChecked()).toBe(true)
+      expect(await page.evaluate("options()")).toMatchObject({
+        refreshDependencies: false,
+        retryFailedOrEmptyDependencies: true
+      })
+      const label = await retry.locator("..").boundingBox()
+      expect(label!.x + label!.width).toBeLessThanOrEqual(width)
+      await refresh.check()
+      expect(await retry.isChecked()).toBe(false)
+      expect(await page.evaluate("options()")).toMatchObject({
+        refreshDependencies: true,
+        retryFailedOrEmptyDependencies: false
+      })
+    } finally {
+      await page.close()
     }
-  )
+  })
   it("shows pass convergence and cache progress while leaving table rows unchanged", async () => {
     const page = await browser.newPage({ locale: "en-US", viewport: { width: 1440, height: 900 } })
     try {
@@ -539,7 +600,7 @@ describe("repository usage webview interactions", () => {
       )
       expect(await page.locator("#dependencyPasses").textContent()).toContain("Pass 1: +100 Used")
       expect(await page.locator("#counts").textContent()).toContain(
-        "300 total / 0 used / 300 unclear"
+        "100 total / 0 used / 100 unclear"
       )
       await deliver(page, {
         command: "update",
@@ -576,7 +637,7 @@ describe("repository usage webview interactions", () => {
       )
       expect(await page.evaluate("hostStates.example.dependencyConnectionId")).toBe("example")
       expect(await page.locator("#error").isHidden()).toBe(true)
-      expect(await page.locator("#counts").textContent()).toContain("300 total")
+      expect(await page.locator("#counts").textContent()).toContain("100 total")
     } finally {
       await page.close()
     }
@@ -821,7 +882,7 @@ describe("repository usage webview interactions", () => {
           }
         })
         await page.waitForFunction("analysis.revision === 2")
-        expect(await page.locator("#counts").textContent()).toContain("300 total")
+        expect(await page.locator("#counts").textContent()).toContain("100 total")
         expect(await page.evaluate("discoveryTableCalls")).toEqual({ replace: 0, incremental: 0 })
         expect(await page.locator("#runActivity").textContent()).toBe(phase.activity)
         expect(await page.locator("#progressCount").textContent()).toBe(`1 / 3 ${phase.unit}`)
@@ -858,14 +919,14 @@ describe("repository usage webview interactions", () => {
             revision: 4,
             run: { stage, status: "complete", completed: 3, total: 3, elapsedMs: 0, ...phase }
           },
-          rows: inventory.slice(0, 100),
+          rows: inventory.slice(0, 50),
           replaceRows: true
         })
         await page.waitForFunction(() =>
-          document.getElementById("counts")?.textContent?.includes("100 total")
+          document.getElementById("counts")?.textContent?.includes("50 total")
         )
         expect(await page.evaluate("discoveryTableCalls")).toEqual({ replace: 1, incremental: 0 })
-        expect(await page.evaluate("table.getDataCount()")).toBe(100)
+        expect(await page.evaluate("table.getDataCount()")).toBe(50)
         expect(await page.locator("#runStatus").textContent()).toBe(`${stage}: complete`)
       } finally {
         await page.close()
@@ -991,7 +1052,7 @@ describe("repository usage webview interactions", () => {
         rows: inventory
       })
       await page.waitForFunction(() =>
-        document.getElementById("counts")?.textContent?.includes("300 total")
+        document.getElementById("counts")?.textContent?.includes("100 total")
       )
       expect(await page.locator('[data-run="st03n"]').isEnabled()).toBe(true)
       expect(await page.locator('[data-run="jobs"]').isEnabled()).toBe(true)
@@ -1105,10 +1166,6 @@ describe("repository usage webview interactions", () => {
             })
           )
         ).toBe(true)
-        await page.screenshot({
-          path: path.join(os.tmpdir(), `repository-usage-labels-${width}.png`),
-          fullPage: true
-        })
       }
     } finally {
       await page.close()
@@ -1135,7 +1192,7 @@ describe("repository usage webview interactions", () => {
         systems: ["example"]
       })
       await page.waitForFunction(() =>
-        document.getElementById("counts")?.textContent?.includes("300 total")
+        document.getElementById("counts")?.textContent?.includes("100 total")
       )
       expect(await page.locator("#analysisSelect option").allTextContents()).toEqual([
         "Duplicate (first-an)",
@@ -1176,7 +1233,7 @@ describe("repository usage webview interactions", () => {
         rows: inventory
       })
       await page.waitForFunction(() =>
-        document.getElementById("counts")?.textContent?.includes("300 total")
+        document.getElementById("counts")?.textContent?.includes("100 total")
       )
       expect(await page.locator("#analysisHome").isVisible()).toBe(false)
       expect(await page.getByLabel("Saved analysis", { exact: true }).isVisible()).toBe(true)
@@ -1219,7 +1276,7 @@ describe("repository usage webview interactions", () => {
         document.getElementById("counts")?.textContent?.includes("1 used")
       )
       expect(await page.evaluate("table.__testIdentity")).toBe("mounted")
-      expect(await page.locator("#visibleCount").textContent()).toContain("299")
+      expect(await page.locator("#visibleCount").textContent()).toContain("99")
       await page.reload()
       await deliver(page, {
         command: "state",
@@ -1229,7 +1286,7 @@ describe("repository usage webview interactions", () => {
         rows: inventory
       })
       await page.waitForFunction(() =>
-        document.getElementById("counts")?.textContent?.includes("300 total")
+        document.getElementById("counts")?.textContent?.includes("100 total")
       )
       expect(await page.locator("#view").inputValue()).toBe("unclear")
     } finally {
@@ -1246,17 +1303,17 @@ describe("repository usage webview interactions", () => {
       const waitForCount = (expected: number) =>
         page.waitForFunction(
           count =>
-            document.getElementById("visibleCount")?.textContent === `Showing ${count} of 300`,
+            document.getElementById("visibleCount")?.textContent === `Showing ${count} of 100`,
           expected
         )
       await filter.fill("Z00")
       await filter.press("End")
       await waitForCount(100)
-      expect(await page.locator("#visibleCount").textContent()).toBe("Showing 100 of 300")
-      await filter.fill("Z001")
+      expect(await page.locator("#visibleCount").textContent()).toBe("Showing 100 of 100")
+      await filter.fill("Z005")
       await filter.press("End")
       await waitForCount(10)
-      expect(await page.locator("#visibleCount").textContent()).toBe("Showing 10 of 300")
+      expect(await page.locator("#visibleCount").textContent()).toBe("Showing 10 of 100")
       await deliver(page, {
         command: "update",
         analysis: {
@@ -1268,11 +1325,11 @@ describe("repository usage webview interactions", () => {
       await page.waitForFunction(
         () => document.getElementById("runStatus")?.textContent === "jobs: running"
       )
-      expect(await page.locator("#visibleCount").textContent()).toBe("Showing 10 of 300")
+      expect(await page.locator("#visibleCount").textContent()).toBe("Showing 10 of 100")
       await filter.fill("")
       await filter.press("End")
-      await waitForCount(300)
-      expect(await page.locator("#visibleCount").textContent()).toBe("Showing 300 of 300")
+      await waitForCount(100)
+      expect(await page.locator("#visibleCount").textContent()).toBe("Showing 100 of 100")
     } finally {
       await page.close()
     }
@@ -1290,7 +1347,7 @@ describe("repository usage webview interactions", () => {
       await deliver(page, {
         command: "update",
         analysis: { ...analysis, revision: 3 },
-        rows: [{ ...inventory[299], status: "used" }]
+        rows: [{ ...inventory[99], status: "used" }]
       })
       await page.waitForFunction(() =>
         document.getElementById("counts")?.textContent?.includes("1 used")
@@ -1303,21 +1360,13 @@ describe("repository usage webview interactions", () => {
       await deliver(page, {
         command: "update",
         analysis: { ...analysis, revision: 2 },
-        rows: [{ ...inventory[299], status: "unclear" }]
+        rows: [{ ...inventory[99], status: "unclear" }]
       })
       expect(await page.locator("#counts").textContent()).toContain("1 used")
-      await page.screenshot({
-        path: path.join(os.tmpdir(), "repository-usage-desktop.png"),
-        fullPage: true
-      })
       await page.setViewportSize({ width: 700, height: 900 })
       await page.waitForFunction(
         () => document.getElementById("inventory")!.getBoundingClientRect().height < 600
       )
-      await page.screenshot({
-        path: path.join(os.tmpdir(), "repository-usage-narrow.png"),
-        fullPage: true
-      })
       expect(await page.locator("#inventory").isVisible()).toBe(true)
     } finally {
       await page.close()

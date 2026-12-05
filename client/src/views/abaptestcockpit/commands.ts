@@ -10,7 +10,7 @@ import {
   WorkspaceEdit
 } from "vscode"
 import { funWindow as window } from "../../services/funMessenger"
-import { getClient } from "../../adt/conections"
+import { getOrCreateClient } from "../../adt/conections"
 import { RemoteManager } from "../../config"
 import {
   chainTaskTransformers,
@@ -99,7 +99,7 @@ const selectors = (connId: string) => ({
 })
 const requestExemption = async (item: AtcFind) => {
   try {
-    const client = getClient(item.parent.parent.connectionId)
+    const client = await getOrCreateClient(item.parent.parent.connectionId)
     const aapprover = RemoteManager.get().byId(item.parent.parent.connectionId)?.atcapprover
     if (!item.finding.quickfixInfo) throw new Error("No info available - exemption requested?")
     const proposal = await client.atcExemptProposal(item.finding.quickfixInfo)
@@ -135,7 +135,7 @@ const selectKey = <K extends string, T extends Record<K, boolean>>(
 
 const requestExemptionAll = async (item: AtcFind) => {
   try {
-    const client = getClient(item.parent.parent.connectionId)
+    const client = await getOrCreateClient(item.parent.parent.connectionId)
     if (!item.finding.quickfixInfo) throw new Error("No info available - exemption requested?")
     const proposal = await client.atcExemptProposal(item.finding.quickfixInfo)
     if (client.isProposalMessage(proposal)) throw new Error("Exemption proposal expected")

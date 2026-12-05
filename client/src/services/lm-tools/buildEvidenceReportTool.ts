@@ -21,8 +21,16 @@ export class BuildEvidenceReportTool implements vscode.LanguageModelTool<IBuildE
     options: vscode.LanguageModelToolInvocationPrepareOptions<IBuildEvidenceReportParameters>,
     _token: vscode.CancellationToken
   ) {
+    const { program, connectionId } = options.input
+    const confirmationMessages = {
+      title: "Build Evidence Report",
+      message: new vscode.MarkdownString(
+        `Build evidence report for program: \`${String(program ?? "").slice(0, 200)}\` (connection: ${String(connectionId ?? "").slice(0, 200)})`
+      )
+    }
     return {
-      invocationMessage: `Building evidence report for ${options.input.program} on ${options.input.connectionId}`
+      invocationMessage: `Building evidence report for ${program} on ${connectionId}`,
+      confirmationMessages
     }
   }
 

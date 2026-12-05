@@ -34,7 +34,7 @@ vi.mock("vscode", () => ({
 vi.mock("../../adt/conections", () => ({
   getOrCreateRoot: vi.fn(),
   abapUri: vi.fn(),
-  getClient: vi.fn()
+  getOrCreateClient: vi.fn()
 }))
 vi.mock("../telemetry", () => ({ logTelemetry: vi.fn() }))
 vi.mock("./toolRegistry", () => ({
@@ -79,7 +79,7 @@ vi.mock("./toolGuard", () => ({
 }))
 import { RunATCAnalysisTool, GetATCDecorationsTool } from "./atcTools"
 import { getSearchService } from "../abapSearchService"
-import { getOrCreateRoot, abapUri, getClient } from "../../adt/conections"
+import { getOrCreateRoot, abapUri, getOrCreateClient } from "../../adt/conections"
 import { logTelemetry } from "../telemetry"
 import { funWindow as window } from "../funMessenger"
 import { getATCDecorations } from "../../views/abaptestcockpit/decorations"
@@ -106,7 +106,7 @@ describe("RunATCAnalysisTool - prepareInvocation validation", () => {
     vi.clearAllMocks()
     ;(getSearchService as Mock).mockReturnValue(mockSearcher)
     ;(getOrCreateRoot as Mock).mockResolvedValue(mockRoot)
-    ;(getClient as Mock).mockReturnValue(mockClient)
+    ;(getOrCreateClient as Mock).mockResolvedValue(mockClient)
     ;(window as any).activeTextEditor = undefined
   })
 
@@ -182,7 +182,7 @@ describe("RunATCAnalysisTool - invoke", () => {
     vi.clearAllMocks()
     ;(getSearchService as Mock).mockReturnValue(mockSearcher)
     ;(getOrCreateRoot as Mock).mockResolvedValue(mockRoot)
-    ;(getClient as Mock).mockReturnValue(mockClient)
+    ;(getOrCreateClient as Mock).mockResolvedValue(mockClient)
     ;(window as any).activeTextEditor = undefined
   })
 
@@ -473,9 +473,9 @@ describe("RunATCAnalysisTool - cached pages", () => {
   })
 
   it("allows cached preparation without a target and rejects a different connection", async () => {
-    expect(
-      await tool.prepareInvocation(makeOptions({ resultId: "cached" }), mockToken)
-    ).toBeDefined()
+    const prepared = await tool.prepareInvocation(makeOptions({ resultId: "cached" }), mockToken)
+    expect(prepared.confirmationMessages?.title).toBe("Read Cached ATC Findings")
+    expect((prepared.confirmationMessages?.message as any).text).toContain("cached")
     const first = await readResult({ objectUri: "adt://dev100/source" })
     await expect(
       readResult({ resultId: first.resultId, connectionId: "other100" })
@@ -501,7 +501,7 @@ describe("RunATCAnalysisTool - get_atc_variants action", () => {
   beforeEach(() => {
     tool = new RunATCAnalysisTool()
     vi.clearAllMocks()
-    ;(getClient as Mock).mockReturnValue({})
+    ;(getOrCreateClient as Mock).mockResolvedValue({})
   })
 
   it("returns error text when connectionId is missing", async () => {

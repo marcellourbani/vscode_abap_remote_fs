@@ -33,7 +33,7 @@ vi.mock("../../lib", () => ({
 vi.mock("abap-adt-api", () => ({}))
 
 vi.mock("../../adt/conections", () => ({
-  getClient: vi.fn()
+  getOrCreateClient: vi.fn()
 }))
 
 import { scmData } from "./scm"
@@ -127,8 +127,8 @@ describe("GitDocProvider.provideTextDocumentContent", () => {
 
     const mockScmData = scmData as Mock
     const mockGetObjectSource = vi.fn().mockResolvedValue("ABAP source code")
-    const { getClient } = __$mock_adt_conections
-    ;(getClient as Mock).mockReturnValue({ getObjectSource: mockGetObjectSource })
+    const { getOrCreateClient } = __$mock_adt_conections
+    ;(getOrCreateClient as Mock).mockResolvedValue({ getObjectSource: mockGetObjectSource })
     mockScmData.mockReturnValue({
       credentials: { user: "user1", password: "pass1" },
       repo: { key: "ZPKG" }
@@ -149,8 +149,8 @@ describe("GitDocProvider.provideTextDocumentContent", () => {
     mockAtob.mockReturnValueOnce(JSON.stringify({ key: "ZPKG", path: "/sap/path/with#hash" }))
 
     const mockGetObjectSource = vi.fn().mockResolvedValue("")
-    const { getClient } = __$mock_adt_conections
-    ;(getClient as Mock).mockReturnValue({ getObjectSource: mockGetObjectSource })
+    const { getOrCreateClient } = __$mock_adt_conections
+    ;(getOrCreateClient as Mock).mockResolvedValue({ getObjectSource: mockGetObjectSource })
     ;(scmData as Mock).mockReturnValue({
       credentials: undefined,
       repo: { key: "ZPKG" }

@@ -18,7 +18,7 @@ import { gitUrl } from "./documentProvider"
 import { AbapFsCommands } from "../../commands/registry"
 import { isNone, fromNullable, type Option, some } from "fp-ts/lib/Option"
 import { saveRepos } from "./storage"
-import { getClient } from "../../adt/conections"
+import { getOrCreateClient } from "../../adt/conections"
 
 export const STAGED = "staged"
 export const UNSTAGED = "unstaged"
@@ -85,7 +85,7 @@ const resourceState = (
 }
 
 export async function refresh(data: ScmData) {
-  const client = getClient(data.connId)
+  const client = await getOrCreateClient(data.connId)
   const credentials = await dataCredentials(data)
   if (isNone(credentials)) return
   const { user, password } = await credentials.value

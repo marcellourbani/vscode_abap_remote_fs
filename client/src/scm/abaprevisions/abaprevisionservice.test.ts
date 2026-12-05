@@ -27,9 +27,9 @@ vi.mock("../../lib", () => ({
 }))
 
 vi.mock("../../adt/conections", () => ({
-  getClient: vi.fn(),
+  getOrCreateClient: vi.fn(),
   abapUri: vi.fn(),
-  getRoot: vi.fn()
+  getOrCreateRoot: vi.fn()
 }))
 
 vi.mock("abapobject", () => ({
@@ -46,7 +46,7 @@ vi.mock("abap-adt-api", () => ({
 }))
 
 import { AbapRevisionService, revLabel } from "./abaprevisionservice"
-import { getClient, abapUri, getRoot } from "../../adt/conections"
+import { getOrCreateClient, abapUri, getOrCreateRoot } from "../../adt/conections"
 import { isAbapClassInclude } from "abapobject"
 import { isAbapFile } from "abapfs"
 import * as __$mock_lib from "../../lib"
@@ -96,12 +96,13 @@ describe("AbapRevisionService", () => {
         { version: "000002", date: "20231201" }
       ])
     }
-    ;(getClient as Mock).mockReturnValue(mockClient)
+    ;(getOrCreateClient as Mock).mockResolvedValue(mockClient)
   })
 
   it("get() returns an instance for connId", () => {
     const service = AbapRevisionService.get("conn1")
     expect(service).toBeDefined()
+    expect(getOrCreateClient).not.toHaveBeenCalled()
   })
 
   it("get() returns the same instance for same connId", () => {
@@ -134,8 +135,9 @@ describe("AbapRevisionService", () => {
       mockIsAbapClassInclude.mockReturnValue(false)
       await service.objRevisions(mockObj)
       await service.objRevisions(mockObj, false)
-      // Should only call revisions once (cached on second call)
+      // Cached results do not acquire a client or prompt for login.
       expect(mockClient.revisions).toHaveBeenCalledTimes(1)
+      expect(getOrCreateClient).toHaveBeenCalledTimes(1)
     })
 
     it("refreshes revisions when refresh=true", async () => {
@@ -149,6 +151,33 @@ describe("AbapRevisionService", () => {
       await service.objRevisions(mockObj)
       await service.objRevisions(mockObj, true)
       expect(mockClient.revisions).toHaveBeenCalledTimes(2)
+    })
+
+    it("uses the current client after reconnect on refresh", async () => {
+      const service = AbapRevisionService.get("reconnect")
+      const obj = { key: "PROG ZDEMO", structure: { uri: "/demo" } } as any
+      mockIsAbapClassInclude.mockReturnValue(false)
+      await service.objRevisions(obj)
+      const reconnected = { revisions: vi.fn().mockResolvedValue([]) }
+      ;(getOrCreateClient as Mock).mockResolvedValue(reconnected)
+      await service.objRevisions(obj, true)
+      expect(reconnected.revisions).toHaveBeenCalledWith(obj.structure, undefined)
+      expect(mockClient.revisions).toHaveBeenCalledTimes(1)
+    })
+
+    it("shares pending acquisition and retries after login failure", async () => {
+      const service = AbapRevisionService.get("retry")
+      const obj = { key: "PROG ZDEMO", structure: { uri: "/demo" } } as any
+      mockIsAbapClassInclude.mockReturnValue(false)
+      ;(getOrCreateClient as Mock).mockRejectedValueOnce(new Error("Login cancelled"))
+      const results = await Promise.allSettled([
+        service.objRevisions(obj),
+        service.objRevisions(obj)
+      ])
+      expect(results.every(result => result.status === "rejected")).toBe(true)
+      expect(getOrCreateClient).toHaveBeenCalledTimes(1)
+      await expect(service.objRevisions(obj)).resolves.toHaveLength(2)
+      expect(getOrCreateClient).toHaveBeenCalledTimes(2)
     })
 
     it("loads structure if not present", async () => {
@@ -218,7 +247,7 @@ describe("AbapRevisionService", () => {
       const mockFile: any = { object: { key: "PROG ZPROG", structure: { uri: "/p" } } }
       mockIsAbapFile.mockReturnValue(true)
       const mockRoot: any = { getNodeAsync: vi.fn().mockResolvedValue(mockFile) }
-      ;(getRoot as Mock).mockReturnValue(mockRoot)
+      ;(getOrCreateRoot as Mock).mockReturnValue(mockRoot)
 
       const service = AbapRevisionService.get("conn11")
       const uri: any = { scheme: "adt", path: "/sap/bc/adt/source.abap", authority: "conn11" }

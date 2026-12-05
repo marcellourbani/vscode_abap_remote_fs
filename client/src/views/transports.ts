@@ -45,7 +45,7 @@ const getTransportConfig = async (client: ADTClient) => {
 }
 
 export const readTransports = async (connId: string, user: string) => {
-  const client = getClient(connId)
+  const client = await getOrCreateClient(connId)
   if (await client.hasTransportConfig()) {
     const User = user.toUpperCase()
     const { etag, link } = await getTransportConfig(client)
@@ -71,6 +71,7 @@ class CollectionItem extends TreeItem {
 
 class ConnectionItem extends CollectionItem {
   private get user() {
+    // Labels only inspect existing state; rendering a tree item must not log in.
     const client = getClient(this.uri.authority)
     return currentUsers.get(this.uri.authority) || client.username
   }
@@ -91,7 +92,9 @@ class ConnectionItem extends CollectionItem {
 
   public override async getChildren() {
     if (this.children.length === 0 && !!this.uri) {
-      const transports = await readTransports(this.uri.authority, this.user)
+      const client = await getOrCreateClient(this.uri.authority)
+      const user = currentUsers.get(this.uri.authority) || client.username
+      const transports = await readTransports(this.uri.authority, user)
 
       for (const cat of ["workbench", "customizing", "transportofcopies"]) {
         const targets = (transports as any)[cat] as TransportTarget[]
@@ -152,7 +155,8 @@ class TransportItem extends CollectionItem {
           tasks.push(tran)
           for (const task of tasks) {
             if (!TransportItem.isA(task)) continue // just to make ts happy
-            const reports = await getClient(task.connId).transportRelease(task.task["tm:number"])
+            const client = await getOrCreateClient(task.connId)
+            const reports = await client.transportRelease(task.task["tm:number"])
             const failure = reports.find(r => r["chkrun:status"] !== "released")
             if (failure) {
               throw new Error(`${transport} not released: ${failuretext(failure)}`)
@@ -286,11 +290,9 @@ export class TransportsProvider implements TreeDataProvider<CollectionItem> {
     if (!obj) return
     let url: string
     try {
-      url = await getClient(connId).transportReference(
-        obj["tm:pgmid"],
-        obj["tm:type"],
-        obj["tm:name"]
-      )
+      url = await (
+        await getOrCreateClient(connId)
+      ).transportReference(obj["tm:pgmid"], obj["tm:type"], obj["tm:name"])
     } catch (e) {
       return
     }
@@ -316,7 +318,6 @@ export class TransportsProvider implements TreeDataProvider<CollectionItem> {
         if (!path || !path.path || !isAbapStat(path.file)) return
         const uri = createUri(item.connId, path.path)
         const obj = path.file.object
-        const client = getClient(item.connId)
 
         const revisions = await AbapRevisionService.get(item.connId).objRevisions(obj)
         const beforeTr = revisions?.find(r => !r.version.match(item.transport.revisionFilter))
@@ -359,7 +360,7 @@ export class TransportsProvider implements TreeDataProvider<CollectionItem> {
   @command(AbapFsCommands.deleteTransport)
   private static async deleteTransport(tran: TransportItem) {
     try {
-      await getClient(tran.connId).transportDelete(tran.task["tm:number"])
+      await (await getOrCreateClient(tran.connId)).transportDelete(tran.task["tm:number"])
       this.refreshTransports()
     } catch (e) {
       window.showErrorMessage(caughtToString(e))
@@ -376,7 +377,8 @@ export class TransportsProvider implements TreeDataProvider<CollectionItem> {
     try {
       const selected = await pickUser(tran.connId)
       if (selected && selected.id !== tran.task["tm:owner"]) {
-        await getClient(tran.connId).transportSetOwner(tran.task["tm:number"], selected.id)
+        const client = await getOrCreateClient(tran.connId)
+        await client.transportSetOwner(tran.task["tm:number"], selected.id)
         this.refreshTransports()
       }
     } catch (e) {
@@ -414,7 +416,8 @@ export class TransportsProvider implements TreeDataProvider<CollectionItem> {
     try {
       const selected = await pickUser(tran.connId)
       if (selected && selected.id !== tran.task["tm:owner"]) {
-        await getClient(tran.connId).transportAddUser(tran.task["tm:number"], selected.id)
+        const client = await getOrCreateClient(tran.connId)
+        await client.transportAddUser(tran.task["tm:number"], selected.id)
         this.refreshTransports()
       }
     } catch (e) {

@@ -29,7 +29,7 @@ vi.mock("./funMessenger", () => ({
 }))
 
 vi.mock("../adt/conections", () => ({
-  getClient: vi.fn(),
+  getOrCreateClient: vi.fn(),
   getOrCreateRoot: vi.fn()
 }))
 
@@ -54,7 +54,7 @@ vi.mock("./lm-tools/shared", () => ({
 
 import { buildGraphData, mergeGraphData, applyFilters, fetchWhereUsedData } from "./dependencyGraph"
 import type { GraphData, GraphNode, GraphEdge, DependencyGraphFilters } from "./dependencyGraph"
-import { getClient } from "../adt/conections"
+import { getOrCreateClient } from "../adt/conections"
 import type { Mock } from "vitest"
 
 // Helper to create a minimal UsageReference
@@ -340,7 +340,7 @@ describe("dependencyGraph", () => {
           usageReferences: vi.fn().mockResolvedValue(mockRefs)
         }
       }
-      ;(getClient as Mock).mockReturnValue(mockClient)
+      ;(getOrCreateClient as Mock).mockResolvedValue(mockClient)
 
       const result = await fetchWhereUsedData("/sap/bc/adt/programs/ZTEST", "GED100", 5, 10)
       expect(mockClient.statelessClone.usageReferences).toHaveBeenCalledWith(
@@ -357,7 +357,7 @@ describe("dependencyGraph", () => {
           usageReferences: vi.fn().mockResolvedValue([])
         }
       }
-      ;(getClient as Mock).mockReturnValue(mockClient)
+      ;(getOrCreateClient as Mock).mockResolvedValue(mockClient)
       await fetchWhereUsedData("/sap/bc/adt/programs/ZTEST", "GED100")
       expect(mockClient.statelessClone.usageReferences).toHaveBeenCalledWith(
         "/sap/bc/adt/programs/ZTEST",
@@ -372,7 +372,7 @@ describe("dependencyGraph", () => {
           usageReferences: vi.fn().mockResolvedValue(undefined)
         }
       }
-      ;(getClient as Mock).mockReturnValue(mockClient)
+      ;(getOrCreateClient as Mock).mockResolvedValue(mockClient)
       const result = await fetchWhereUsedData("/sap/bc/adt/programs/ZTEST", "GED100")
       expect(result).toEqual([])
     })
@@ -383,7 +383,7 @@ describe("dependencyGraph", () => {
           usageReferences: vi.fn().mockRejectedValue(new Error("Network error"))
         }
       }
-      ;(getClient as Mock).mockReturnValue(mockClient)
+      ;(getOrCreateClient as Mock).mockResolvedValue(mockClient)
       await expect(fetchWhereUsedData("/sap/bc/adt/programs/ZTEST", "GED100")).rejects.toThrow(
         "Failed to fetch where-used data"
       )
@@ -395,9 +395,9 @@ describe("dependencyGraph", () => {
           usageReferences: vi.fn().mockResolvedValue([])
         }
       }
-      ;(getClient as Mock).mockReturnValue(mockClient)
+      ;(getOrCreateClient as Mock).mockResolvedValue(mockClient)
       await fetchWhereUsedData("/sap/bc/adt/programs/ZTEST", "GED100")
-      expect(getClient).toHaveBeenCalledWith("ged100")
+      expect(getOrCreateClient).toHaveBeenCalledWith("ged100")
     })
   })
 })

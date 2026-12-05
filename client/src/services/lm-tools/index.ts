@@ -5,6 +5,7 @@
 
 import * as vscode from "vscode"
 import { registerToolWithRegistry } from "./toolRegistry"
+import { ActivateTool } from "./activateTool"
 import { registerMermaidTools } from "./mermaidTools"
 import { registerDumpAnalysisTool } from "./dumpAnalysisTool"
 import { registerTraceAnalysisTool } from "./traceAnalysisTool"
@@ -24,6 +25,7 @@ import { registerExecuteCommandTool } from "./executeCommandTool"
 import { registerGetWorkspaceUriTool } from "./getWorkspaceUriTool"
 import { registerGetObjectUrlTool } from "./getObjectUrlTool"
 import { registerDocumentationTool } from "./documentationTool"
+import { registerAbapKeywordDocuTool } from "./abapKeywordDocuTool"
 import { registerUnitTestTools } from "./unitTestTools"
 import { registerAtcTools } from "./atcTools"
 import { registerTransportTool } from "./transportTool"
@@ -82,6 +84,7 @@ export async function registerAllTools(context: vscode.ExtensionContext): Promis
   registerWhereUsedTool(context)
 
   // 3. Core Object Tools
+  context.subscriptions.push(registerToolWithRegistry("abapfs_activate_object", new ActivateTool()))
   registerSearchObjectsTool(context)
   registerGetObjectLinesTool(context)
   registerSearchObjectLinesTool(context)
@@ -97,8 +100,9 @@ export async function registerAllTools(context: vscode.ExtensionContext): Promis
   registerGetWorkspaceUriTool(context)
   registerGetObjectUrlTool(context)
 
-  // 4. Documentation Tool
+  // 4. Documentation Tools
   registerDocumentationTool(context)
+  registerAbapKeywordDocuTool(context)
 
   // 5. Unit Test Tools
   registerUnitTestTools(context)

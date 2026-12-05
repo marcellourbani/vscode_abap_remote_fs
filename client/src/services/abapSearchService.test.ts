@@ -1,5 +1,5 @@
 vi.mock("../adt/conections", () => ({
-  getClient: vi.fn()
+  getOrCreateClient: vi.fn()
 }))
 
 vi.mock("./abapCopilotLogger", () => ({
@@ -10,11 +10,11 @@ vi.mock("./abapCopilotLogger", () => ({
 }))
 
 import { searchService, getSearchService, type ABAPObjectInfo } from "./abapSearchService"
-import { getClient } from "../adt/conections"
+import { getOrCreateClient } from "../adt/conections"
 import { logSearch } from "./abapCopilotLogger"
 import type { MockedFunction } from "vitest"
 
-const mockGetClient = getClient as MockedFunction<typeof getClient>
+const mockGetClient = getOrCreateClient as MockedFunction<typeof getOrCreateClient>
 const mockLogError = logSearch.error as MockedFunction<typeof logSearch.error>
 
 const makeSearchResult = (name: string, type: string, overrides: any = {}) => ({
@@ -40,7 +40,7 @@ describe("searchService.searchObjects", () => {
     const mockClient = {
       searchObject: vi.fn().mockResolvedValue([makeSearchResult("ZCL_TEST", "CLAS/OC")])
     }
-    mockGetClient.mockReturnValue(mockClient as any)
+    mockGetClient.mockResolvedValue(mockClient as any)
 
     const svc = new searchService("myconn")
     const results = await svc.searchObjects("ZCLAS", ["CLAS"])
@@ -54,7 +54,7 @@ describe("searchService.searchObjects", () => {
     const mockClient = {
       searchObject: vi.fn().mockResolvedValue([makeSearchResult("ZFM_TEST", "FUNC/FF")])
     }
-    mockGetClient.mockReturnValue(mockClient as any)
+    mockGetClient.mockResolvedValue(mockClient as any)
 
     const svc = new searchService("myconn")
     await svc.searchObjects("ZFM*", ["FUNC"])
@@ -66,7 +66,7 @@ describe("searchService.searchObjects", () => {
     const mockClient = {
       searchObject: vi.fn().mockResolvedValue([])
     }
-    mockGetClient.mockReturnValue(mockClient as any)
+    mockGetClient.mockResolvedValue(mockClient as any)
 
     const svc = new searchService("myconn")
     await svc.searchObjects("zcl_test", ["CLAS"])
@@ -78,7 +78,7 @@ describe("searchService.searchObjects", () => {
     const mockClient = {
       searchObject: vi.fn().mockResolvedValue([makeSearchResult("ZTEST_PROG", "PROG/P")])
     }
-    mockGetClient.mockReturnValue(mockClient as any)
+    mockGetClient.mockResolvedValue(mockClient as any)
 
     const svc = new searchService("myconn")
     const results = await svc.searchObjects("ZTEST*", ["PROG"])
@@ -89,7 +89,7 @@ describe("searchService.searchObjects", () => {
     const mockClient = {
       searchObject: vi.fn().mockResolvedValue([makeSearchResult("YTEST_PROG", "PROG/P")])
     }
-    mockGetClient.mockReturnValue(mockClient as any)
+    mockGetClient.mockResolvedValue(mockClient as any)
 
     const svc = new searchService("myconn")
     const results = await svc.searchObjects("YTEST*", ["PROG"])
@@ -100,7 +100,7 @@ describe("searchService.searchObjects", () => {
     const mockClient = {
       searchObject: vi.fn().mockResolvedValue([makeSearchResult("CL_ABAP_DEMO", "CLAS/OC")])
     }
-    mockGetClient.mockReturnValue(mockClient as any)
+    mockGetClient.mockResolvedValue(mockClient as any)
 
     const svc = new searchService("myconn")
     const results = await svc.searchObjects("CL_ABAP*", ["CLAS"])
@@ -114,31 +114,41 @@ describe("searchService.searchObjects", () => {
     const mockClient = {
       searchObject: vi.fn().mockResolvedValue(manyResults)
     }
-    mockGetClient.mockReturnValue(mockClient as any)
+    mockGetClient.mockResolvedValue(mockClient as any)
 
     const svc = new searchService("myconn")
     const results = await svc.searchObjects("ZCL*", ["CLAS"], 5)
     expect(results.length).toBeLessThanOrEqual(5)
   })
 
-  it("returns empty array on error", async () => {
-    mockGetClient.mockImplementation(function () {
-      throw new Error("No client")
-    })
+  it.each(["Connection failed", "Authentication failed", "Login cancelled"])(
+    "propagates initialization failure: %s",
+    async message => {
+      const error = new Error(message)
+      mockGetClient.mockRejectedValue(error)
 
-    const svc = new searchService("myconn")
-    const results = await svc.searchObjects("ZCL*", ["CLAS"])
-    expect(results).toEqual([])
-  })
+      const svc = new searchService("myconn")
+      await expect(svc.searchObjects("ZCL*", ["CLAS"])).rejects.toBe(error)
+      expect(mockLogError).toHaveBeenCalledWith("Error searching objects", error)
+    }
+  )
 
-  it("logs errors when outer try-catch fires", async () => {
-    mockGetClient.mockImplementation(function () {
-      throw new Error("Connection failed")
-    })
+  it("waits for lazy initialization before searching", async () => {
+    const mockClient = { searchObject: vi.fn().mockResolvedValue([]) }
+    let finishLogin!: (client: Awaited<ReturnType<typeof getOrCreateClient>>) => void
+    mockGetClient.mockReturnValue(
+      new Promise(resolve => {
+        finishLogin = resolve
+      })
+    )
 
-    const svc = new searchService("myconn")
-    await svc.searchObjects("ZCL*", ["CLAS"])
-    expect(mockLogError).toHaveBeenCalled()
+    const pending = new searchService("myconn").searchObjects("ZCL*", ["CLAS"])
+    expect(mockGetClient).toHaveBeenCalledWith("myconn")
+    expect(mockClient.searchObject).not.toHaveBeenCalled()
+
+    finishLogin(mockClient as any)
+    await expect(pending).resolves.toEqual([])
+    expect(mockClient.searchObject).toHaveBeenCalledWith("ZCL*", "CLAS", 50)
   })
 
   it("skips type when searchObject throws for that type", async () => {
@@ -148,7 +158,7 @@ describe("searchService.searchObjects", () => {
         .mockRejectedValueOnce(new Error("Type not supported"))
         .mockResolvedValueOnce([makeSearchResult("ZTABLE", "TABL/DT")])
     }
-    mockGetClient.mockReturnValue(mockClient as any)
+    mockGetClient.mockResolvedValue(mockClient as any)
 
     const svc = new searchService("myconn")
     const results = await svc.searchObjects("Z*", ["FUNC", "TABL"])
@@ -160,7 +170,7 @@ describe("searchService.searchObjects", () => {
     const mockClient = {
       searchObject: vi.fn().mockResolvedValue([])
     }
-    mockGetClient.mockReturnValue(mockClient as any)
+    mockGetClient.mockResolvedValue(mockClient as any)
 
     const svc = new searchService("myconn")
     await svc.searchObjects("ZCL*")
@@ -177,7 +187,7 @@ describe("searchService.searchObjects", () => {
           makeSearchResult("ZTEST", "CLAS/OC", { "adtcore:description": "My custom class" })
         ])
     }
-    mockGetClient.mockReturnValue(mockClient as any)
+    mockGetClient.mockResolvedValue(mockClient as any)
 
     const svc = new searchService("myconn")
     const results = await svc.searchObjects("ZTEST", ["CLAS"])
@@ -190,7 +200,7 @@ describe("searchService.searchObjects", () => {
         .fn()
         .mockResolvedValue([{ "adtcore:name": "ZTEST", "adtcore:type": "CLAS/OC" }])
     }
-    mockGetClient.mockReturnValue(mockClient as any)
+    mockGetClient.mockResolvedValue(mockClient as any)
 
     const svc = new searchService("myconn")
     const results = await svc.searchObjects("ZTEST", ["CLAS"])
@@ -203,7 +213,7 @@ describe("searchService.searchObjects", () => {
         .fn()
         .mockResolvedValue([{ "adtcore:type": "CLAS/OC" }, makeSearchResult("ZVALID", "CLAS/OC")])
     }
-    mockGetClient.mockReturnValue(mockClient as any)
+    mockGetClient.mockResolvedValue(mockClient as any)
 
     const svc = new searchService("myconn")
     const results = await svc.searchObjects("Z*", ["CLAS"])
@@ -219,7 +229,7 @@ describe("searchService.searchObjects", () => {
         ])
       })
     }
-    mockGetClient.mockReturnValue(mockClient as any)
+    mockGetClient.mockResolvedValue(mockClient as any)
 
     const svc = new searchService("myconn")
     const results = await svc.searchObjects("Z*", ["CLAS", "INTF", "TABL"], 3)

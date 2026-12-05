@@ -1,9 +1,8 @@
 import * as vscode from "vscode"
 import { funWindow as window } from "../funMessenger"
 import { logCommands } from "../abapCopilotLogger"
-import { session_types } from "abap-adt-api"
 import { logTelemetry } from "../telemetry"
-import { getClient, abapUri } from "../../adt/conections"
+import { getOrCreateClient, abapUri } from "../../adt/conections"
 import {
   getTextElementsSafe,
   updateTextElementsWithTransport,
@@ -226,7 +225,7 @@ export class ManageTextElementsTool implements vscode.LanguageModelTool<IManageT
 
       const stateless_clone = action === "read" ? true : false
       // Get connection - stateless clone for read and stateful client for create/update
-      const client = getClient(actualConnectionId, stateless_clone)
+      const client = await getOrCreateClient(actualConnectionId, stateless_clone)
       if (!client) {
         throw new Error("No ADT connection available. Please connect to an SAP system first.")
       }
@@ -251,7 +250,6 @@ export class ManageTextElementsTool implements vscode.LanguageModelTool<IManageT
         return this.handleNoMatch(objectName, action)
       }
 
-      client.stateful = session_types.stateful
       return await this.handleModify(client, objectName, objectType, category, plan, action)
     } catch (error) {
       logCommands.error(` Manage Text Elements Tool error: ${error}`)

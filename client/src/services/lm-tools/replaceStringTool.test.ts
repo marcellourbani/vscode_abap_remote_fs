@@ -7,7 +7,7 @@ const mocks = vi.hoisted(() => ({
   fail: vi.fn(),
   getNodeAsync: vi.fn(),
   getInactiveSource: vi.fn(),
-  getClient: vi.fn(),
+  getOrCreateClient: vi.fn(),
   getOrCreateRoot: vi.fn()
 }))
 
@@ -23,6 +23,9 @@ vi.mock("vscode", () => ({
       }
     })
   },
+  MarkdownString: class {
+    constructor(public value: string) {}
+  },
   workspace: {
     fs: {
       readFile: mocks.readFile,
@@ -34,7 +37,7 @@ vi.mock("abapfs", () => ({
   isAbapFile: vi.fn((value: unknown) => Boolean(value))
 }))
 vi.mock("../../adt/conections", () => ({
-  getClient: mocks.getClient,
+  getOrCreateClient: mocks.getOrCreateClient,
   getOrCreateRoot: mocks.getOrCreateRoot
 }))
 vi.mock("../transportIntentService", () => ({
@@ -46,7 +49,23 @@ vi.mock("../transportIntentService", () => ({
   }
 }))
 
-import { executeReplace, findAndReplace } from "./replaceStringTool"
+import { executeReplace, findAndReplace, ReplaceStringInAbapObjectTool } from "./replaceStringTool"
+
+describe("ReplaceStringInAbapObjectTool.prepareInvocation", () => {
+  it("returns confirmation messages with truncated text", async () => {
+    const result = await new ReplaceStringInAbapObjectTool().prepareInvocation(
+      {
+        input: { fileUri: "adt://dev/a/zprog.prog.abap", oldString: "x".repeat(300), newString: "" }
+      } as any,
+      {} as any
+    )
+    const message = (result.confirmationMessages.message as any).value as string
+    expect(result.invocationMessage).toBe("Editing zprog.prog.abap")
+    expect(result.confirmationMessages.title).toBeTruthy()
+    expect(message).toContain("adt://dev/a/zprog.prog.abap")
+    expect(message).not.toContain("x".repeat(250))
+  })
+})
 
 describe("findAndReplace", () => {
   it("replaces exactly one literal occurrence", () => {
@@ -98,7 +117,7 @@ describe("executeReplace transport integration", () => {
       object: { structure: {}, contentsPath: vi.fn(() => "/object/source/main") }
     })
     mocks.getOrCreateRoot.mockResolvedValue({ getNodeAsync: mocks.getNodeAsync })
-    mocks.getClient.mockReturnValue({
+    mocks.getOrCreateClient.mockResolvedValue({
       statelessClone: { getObjectSource: mocks.getInactiveSource }
     })
     mocks.getInactiveSource.mockReset().mockResolvedValue("REPORT new.\n")
@@ -274,7 +293,7 @@ describe("executeReplace transport integration", () => {
       Buffer.from("REPORT new.\n", "utf8")
     )
     expect(mocks.getOrCreateRoot).toHaveBeenCalledWith("dev100")
-    expect(mocks.getClient).toHaveBeenCalledWith("dev100")
+    expect(mocks.getOrCreateClient).toHaveBeenCalledWith("dev100")
     expect(mocks.getInactiveSource).toHaveBeenCalledWith("/object/source/main", {
       version: "inactive"
     })

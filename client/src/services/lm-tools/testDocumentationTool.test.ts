@@ -44,10 +44,6 @@ vi.mock("./toolGuard", () => ({
     return true
   })
 }))
-vi.mock("../../adt/conections", () => ({
-  getClient: vi.fn(),
-  abapUri: vi.fn()
-}))
 vi.mock("../telemetry", () => ({ logTelemetry: vi.fn() }))
 vi.mock("../funMessenger", () => ({
   funWindow: {

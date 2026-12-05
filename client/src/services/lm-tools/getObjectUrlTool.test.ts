@@ -21,7 +21,7 @@ vi.mock("vscode", () => ({
 }))
 
 vi.mock("../../adt/conections", () => ({
-  getClient: vi.fn(),
+  getOrCreateClient: vi.fn(),
   getOrCreateRoot: vi.fn()
 }))
 vi.mock("../telemetry", () => ({ logTelemetry: vi.fn() }))
@@ -59,7 +59,7 @@ import { GetAbapObjectUrlTool } from "./getObjectUrlTool"
 import { RemoteManager } from "../../config"
 import { SapGuiPanel } from "../../views/sapgui/SapGuiPanel"
 import { logTelemetry } from "../telemetry"
-import { getClient, getOrCreateRoot } from "../../adt/conections"
+import { getOrCreateClient, getOrCreateRoot } from "../../adt/conections"
 import { funWindow as window } from "../funMessenger"
 import type { Mock } from "vitest"
 
@@ -190,7 +190,7 @@ describe("GetAbapObjectUrlTool", () => {
         "URL: https://sap.example.com/sap/bc/gui/sap/its/webgui?~transaction=SE38"
       )
       expect(result.parts[0].text).toContain("Ask user to login")
-      expect(getClient).not.toHaveBeenCalled()
+      expect(getOrCreateClient).not.toHaveBeenCalled()
       expect(getOrCreateRoot).not.toHaveBeenCalled()
     })
   })

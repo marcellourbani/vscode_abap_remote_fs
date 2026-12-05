@@ -1,8 +1,8 @@
 import * as vscode from "vscode"
 import * as fs from "fs"
 import * as path from "path"
-import { connectedRoots } from "../config"
-import { getClient } from "../adt/conections"
+import { connectedRoots, formatKey } from "../config"
+import { getOrCreateClient } from "../adt/conections"
 import { executeAbapCode, checkReplAvailability, type ReplResponse } from "./replService"
 import { getSAPSystemInfo } from "../services/sapSystemInfo"
 import { log } from "../lib"
@@ -111,7 +111,7 @@ export class ReplPanel {
     }
 
     try {
-      const client = getClient(connectionId.toLowerCase())
+      const client = await getOrCreateClient(formatKey(connectionId))
 
       let health
       try {

@@ -16,7 +16,7 @@ vi.mock("vscode", () => ({
 }))
 
 vi.mock("../../adt/conections", () => ({
-  getClient: vi.fn(),
+  getOrCreateClient: vi.fn(),
   getOrCreateRoot: vi.fn()
 }))
 vi.mock("../telemetry", () => ({ logTelemetry: vi.fn() }))
@@ -38,7 +38,7 @@ vi.mock("./toolGuard", () => ({
 }))
 import { VersionHistoryTool } from "./versionHistoryTool"
 import { getSearchService } from "../abapSearchService"
-import { getClient, getOrCreateRoot } from "../../adt/conections"
+import { getOrCreateClient, getOrCreateRoot } from "../../adt/conections"
 import { logTelemetry } from "../telemetry"
 import type { Mock } from "vitest"
 
@@ -60,7 +60,7 @@ describe("VersionHistoryTool", () => {
     vi.clearAllMocks()
     ;(getSearchService as Mock).mockReturnValue(mockSearcher)
     ;(getOrCreateRoot as Mock).mockResolvedValue(mockRoot)
-    ;(getClient as Mock).mockReturnValue(mockClient)
+    ;(getOrCreateClient as Mock).mockResolvedValue(mockClient)
   })
 
   describe("prepareInvocation validation", () => {
@@ -129,6 +129,10 @@ describe("VersionHistoryTool", () => {
         mockToken
       )
       expect(result.invocationMessage).toContain("history")
+      const msg = (result.confirmationMessages.message as any).text
+      expect(msg).toContain("List version history")
+      expect(msg).toContain("`ZCLASS`")
+      expect(msg).toContain("dev100")
     })
 
     it("returns get_version_source message with version number", async () => {
@@ -142,6 +146,7 @@ describe("VersionHistoryTool", () => {
         mockToken
       )
       expect(result.invocationMessage).toContain("3")
+      expect((result.confirmationMessages.message as any).text).toContain("version #3")
     })
 
     it("returns compare_versions message with both version numbers", async () => {
@@ -157,6 +162,7 @@ describe("VersionHistoryTool", () => {
       )
       expect(result.invocationMessage).toContain("1")
       expect(result.invocationMessage).toContain("2")
+      expect((result.confirmationMessages.message as any).text).toContain("#1 with #2")
     })
   })
 

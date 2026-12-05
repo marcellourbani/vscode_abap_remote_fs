@@ -2,7 +2,7 @@
  * ABAP Object Search Service
  */
 
-import { getClient } from "../adt/conections"
+import { getOrCreateClient } from "../adt/conections"
 import { logSearch } from "./abapCopilotLogger"
 
 // Export interfaces for compatibility (simplified for line-based access)
@@ -33,7 +33,7 @@ export class searchService {
     maxResults: number = 50
   ): Promise<ABAPObjectInfo[]> {
     try {
-      const client = getClient(this.connectionId)
+      const client = await getOrCreateClient(this.connectionId)
       const searchPattern = pattern.toUpperCase()
       const results: ABAPObjectInfo[] = []
 
@@ -113,7 +113,7 @@ export class searchService {
       return results
     } catch (error) {
       logSearch.error("Error searching objects", error)
-      return []
+      throw error
     }
   }
 

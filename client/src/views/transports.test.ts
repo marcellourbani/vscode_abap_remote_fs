@@ -140,7 +140,7 @@ describe("readTransports", () => {
       setTransportsConfig: vi.fn().mockResolvedValue(undefined),
       transportsByConfig: vi.fn().mockResolvedValue(mockTransports)
     }
-    mockedGetClient.mockReturnValue(mockClient)
+    mockedGetOrCreateClient.mockResolvedValue(mockClient)
 
     const result = await readTransports("dev100", "testuser")
     expect(mockClient.hasTransportConfig).toHaveBeenCalled()
@@ -161,7 +161,7 @@ describe("readTransports", () => {
       setTransportsConfig: vi.fn().mockResolvedValue(undefined),
       transportsByConfig: vi.fn().mockResolvedValue([])
     }
-    mockedGetClient.mockReturnValue(mockClient)
+    mockedGetOrCreateClient.mockResolvedValue(mockClient)
 
     await readTransports("dev100", "MYUSER")
     expect(mockClient.setTransportsConfig).toHaveBeenCalledWith(mockLink, mockEtag, {
@@ -181,7 +181,7 @@ describe("readTransports", () => {
       setTransportsConfig: vi.fn(),
       transportsByConfig: vi.fn().mockResolvedValue([])
     }
-    mockedGetClient.mockReturnValue(mockClient)
+    mockedGetOrCreateClient.mockResolvedValue(mockClient)
 
     await readTransports("dev100", "myuser")
     expect(mockClient.setTransportsConfig).not.toHaveBeenCalled()
@@ -193,7 +193,7 @@ describe("readTransports", () => {
       hasTransportConfig: vi.fn().mockResolvedValue(false),
       userTransports: vi.fn().mockResolvedValue(mockTransports)
     }
-    mockedGetClient.mockReturnValue(mockClient)
+    mockedGetOrCreateClient.mockResolvedValue(mockClient)
 
     const result = await readTransports("dev100", "user1")
     expect(mockClient.userTransports).toHaveBeenCalledWith("user1")
@@ -214,7 +214,7 @@ describe("readTransports", () => {
       setTransportsConfig: vi.fn().mockResolvedValue(undefined),
       transportsByConfig: vi.fn().mockResolvedValue([])
     }
-    mockedGetClient.mockReturnValue(mockClient)
+    mockedGetOrCreateClient.mockResolvedValue(mockClient)
 
     await readTransports("dev100", "user1")
     expect(mockClient.createTransportsConfig).toHaveBeenCalled()
@@ -229,7 +229,7 @@ describe("readTransports", () => {
     }
     // Make second call return empty too
     ;(mockClient.transportConfigurations as Mock).mockResolvedValue([])
-    mockedGetClient.mockReturnValue(mockClient)
+    mockedGetOrCreateClient.mockResolvedValue(mockClient)
 
     await expect(readTransports("dev100", "user1")).rejects.toThrow(
       "Transport configuration not found"

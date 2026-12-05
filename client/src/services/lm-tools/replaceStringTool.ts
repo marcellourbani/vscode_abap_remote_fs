@@ -16,7 +16,7 @@
 
 import * as vscode from "vscode"
 import { isAbapFile } from "abapfs"
-import { getClient, getOrCreateRoot } from "../../adt/conections"
+import { getOrCreateClient, getOrCreateRoot } from "../../adt/conections"
 import { TransportIntentService, type ObjectSaveTransportChoice } from "../transportIntentService"
 import { RE_READ_ADVICE, verifyInactiveSource } from "../inactiveSourceVerification"
 import { serializeObjectWrite } from "../objectWriteQueue"
@@ -188,8 +188,10 @@ async function replaceAndVerify(
       `SAP accepted the write, but it could not be verified: ${error?.message || error}. ${RE_READ_ADVICE}`
     )
   })
-  const readInactive = () =>
-    getClient(connectionId).statelessClone.getObjectSource(path, { version: "inactive" })
+  const readInactive = async () =>
+    (await getOrCreateClient(connectionId)).statelessClone.getObjectSource(path, {
+      version: "inactive"
+    })
   await verifyInactiveSource(readInactive, updatedContent, currentContent)
 
   return updatedContent
@@ -215,8 +217,22 @@ export class ReplaceStringInAbapObjectTool implements vscode.LanguageModelTool<I
     options: vscode.LanguageModelToolInvocationPrepareOptions<IReplaceStringParams>,
     _token: vscode.CancellationToken
   ) {
-    const name = options.input.fileUri?.split("/").pop() || options.input.fileUri
-    return { invocationMessage: `Editing ${name}` }
+    const { fileUri, oldString, newString, transportChoice } = options.input
+    const name = fileUri?.split("/").pop() || fileUri
+    const preview = (text: string | undefined) => {
+      const value = text ?? ""
+      return value.length > 200 ? `${value.slice(0, 200)}...` : value
+    }
+    const confirmationMessages = {
+      title: "Replace String in ABAP Object",
+      message: new vscode.MarkdownString(
+        `Modify ABAP source and save it to SAP: \`${fileUri}\`` +
+          `\n\nReplace (${(oldString ?? "").length} chars):\n\`\`\`\n${preview(oldString)}\n\`\`\`` +
+          `\nWith (${(newString ?? "").length} chars):\n\`\`\`\n${preview(newString)}\n\`\`\`` +
+          (transportChoice ? `\n\nTransport: \`${transportChoice.type}\`` : "")
+      )
+    }
+    return { invocationMessage: `Editing ${name}`, confirmationMessages }
   }
 
   async invoke(

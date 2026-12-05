@@ -27,7 +27,7 @@ vi.mock("../services/funMessenger", () => ({
 
 vi.mock("../adt/conections", () => ({
   ADTSCHEME: "adt",
-  getClient: vi.fn()
+  getOrCreateClient: vi.fn()
 }))
 
 vi.mock("../adt/operations/AdtObjectFinder", () => ({
@@ -47,14 +47,14 @@ vi.mock("./utilities", () => ({
 
 import { showAbapDoc } from "./help"
 import { funWindow as window } from "../services/funMessenger"
-import { getClient, ADTSCHEME } from "../adt/conections"
+import { getOrCreateClient, ADTSCHEME } from "../adt/conections"
 import { findAbapObject } from "../adt/operations/AdtObjectFinder"
 import * as __$mock_adt_operations_AdtObjectFinder from "../adt/operations/AdtObjectFinder"
 import * as __$mock_vscode from "vscode"
 import type { Mocked, Mock } from "vitest"
 
 const mockedWindow = window as Mocked<typeof window>
-const mockedGetClient = getClient as Mock
+const mockedGetClient = getOrCreateClient as Mock
 const mockedFindAbapObject = findAbapObject as Mock
 
 describe("showAbapDoc", () => {
@@ -106,7 +106,7 @@ describe("showAbapDoc", () => {
 
     const mockAbapDoc = vi.fn().mockResolvedValue("<html>doc</html>")
     const mockClient = { abapDocumentation: mockAbapDoc, httpClient: { request: vi.fn() } }
-    mockedGetClient.mockReturnValue(mockClient)
+    mockedGetClient.mockResolvedValue(mockClient)
 
     const mockObj = { path: "/sap/bc/adt/programs/programs/zprog/source/main" }
     mockedFindAbapObject.mockResolvedValue(mockObj)
@@ -153,7 +153,7 @@ describe("showAbapDoc", () => {
       selection: { active: { line: 0, character: 0 } }
     }
     ;(mockedWindow as any).activeTextEditor = fakeEditor
-    mockedGetClient.mockReturnValue({
+    mockedGetClient.mockResolvedValue({
       abapDocumentation: vi.fn().mockResolvedValue("<html/>"),
       httpClient: { request: vi.fn() }
     })
@@ -205,7 +205,7 @@ describe("showAbapDoc", () => {
     }
     ;(mockedWindow as any).activeTextEditor = fakeEditor
     const mockRequest = vi.fn().mockResolvedValue({ body: "<html>fetched</html>" })
-    mockedGetClient.mockReturnValue({
+    mockedGetClient.mockResolvedValue({
       abapDocumentation: vi.fn().mockResolvedValue("<html/>"),
       httpClient: { request: mockRequest }
     })

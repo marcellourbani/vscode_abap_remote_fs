@@ -1,6 +1,9 @@
 const mocks = vi.hoisted(() => ({
   textDocuments: [] as any[],
-  writeFile: vi.fn()
+  writeFile: vi.fn(),
+  verification: undefined as boolean | undefined,
+  getSetting: vi.fn((_key: string, fallback: boolean) => mocks.verification ?? fallback),
+  getConfiguration: vi.fn(() => ({ get: mocks.getSetting }))
 }))
 
 vi.mock("vscode", () => ({
@@ -15,7 +18,8 @@ vi.mock("vscode", () => ({
     get textDocuments() {
       return mocks.textDocuments
     },
-    fs: { writeFile: mocks.writeFile }
+    fs: { writeFile: mocks.writeFile },
+    getConfiguration: mocks.getConfiguration
   },
   Uri: {
     parse: vi.fn(function (s: string) {
@@ -37,8 +41,9 @@ vi.mock("vscode", () => ({
 
 vi.mock("../conections", () => ({
   ADTSCHEME: "adt",
-  getClient: vi.fn(),
-  getRoot: vi.fn()
+  getOrCreateClient: vi.fn(),
+  getRoot: vi.fn(),
+  getOrCreateRoot: vi.fn()
 }))
 
 vi.mock("abapfs", () => ({
@@ -101,15 +106,21 @@ vi.mock("../../services/funMessenger", () => ({
 }))
 
 vi.mock("abapobject", () => ({}))
+vi.mock("../../config", () => ({ formatKey: (key: string) => key.toLowerCase() }))
+
+test("shares activation events and serialization across connection-ID case variants", () => {
+  expect(AdtObjectActivator.get("EXAMPLE")).toBe(AdtObjectActivator.get("example"))
+  expect(getOrCreateClient).not.toHaveBeenCalled()
+})
 
 import { AdtObjectActivator } from "./AdtObjectActivator"
 import { markMethods } from "./activation/unlistedMethods"
-import { getClient, getRoot } from "../conections"
+import { getOrCreateClient, getRoot, getOrCreateRoot } from "../conections"
 import { IncludeProvider, IncludeService } from "../includes"
 import { funWindow } from "../../services/funMessenger"
 import type { Mock } from "vitest"
 
-const mockGetClient = getClient as Mock
+const mockGetClient = getOrCreateClient as Mock
 const mockGetRoot = getRoot as Mock
 const mockShowQuickPick = funWindow.showQuickPick as unknown as Mock
 
@@ -172,6 +183,7 @@ describe("AdtObjectActivator", () => {
   beforeEach(() => {
     vi.clearAllMocks()
     mocks.textDocuments = []
+    mocks.verification = false
     AdtObjectActivator["instances"].clear()
 
     mockStatelessClient = {
@@ -198,11 +210,19 @@ describe("AdtObjectActivator", () => {
       service: { invalidateStructCache: vi.fn() }
     }
     mockGetRoot.mockReturnValue(mockRoot)
+    vi.mocked(getOrCreateRoot).mockResolvedValue(mockRoot)
     includeService = IncludeService.get("testconn") as any
     includeService.needMain.mockReturnValue(false)
     includeService.current.mockReturnValue(null)
     ;(IncludeProvider.get() as any).switchIncludeIfMissing.mockResolvedValue(null)
     mockShowQuickPick.mockResolvedValue(undefined)
+  })
+
+  afterEach(() => {
+    if (!mocks.verification) {
+      expect(mockStatelessClient.getObjectSource).not.toHaveBeenCalled()
+      expect(mocks.writeFile).not.toHaveBeenCalled()
+    }
   })
 
   it("creates an instance via get()", () => {
@@ -228,8 +248,21 @@ describe("AdtObjectActivator", () => {
     expect(instance.onActivate).toBeDefined()
   })
 
-  it("uses the main client of the connection", () => {
-    AdtObjectActivator.get("conn4")
+  it("does not initialize a client for event access", () => {
+    expect(AdtObjectActivator.get("conn4").onActivate).toBeDefined()
+    expect(mockGetClient).not.toHaveBeenCalled()
+  })
+
+  it("acquires the current original client for every operation after reconnect", async () => {
+    const activator = AdtObjectActivator.get("conn4")
+    await activator.getInactiveObjects()
+    const replacement = {
+      ...mockClient,
+      inactiveObjects: vi.fn().mockResolvedValue([])
+    }
+    mockGetClient.mockResolvedValue(replacement)
+    await activator.getInactiveObjects()
+    expect(replacement.inactiveObjects).toHaveBeenCalled()
     expect(mockGetClient).toHaveBeenCalledWith("conn4", false)
   })
 
@@ -968,7 +1001,8 @@ describe("AdtObjectActivator", () => {
       expect(mockShowQuickPick).not.toHaveBeenCalled()
     })
 
-    it("still activates by name when the inactive list cannot be read", async () => {
+    it("still activates by name when verification is off and the inactive list cannot be read", async () => {
+      mocks.verification = false
       const clas = abapObject({ name: "ZCL_TEST", type: "CLAS/OC", path: classUri })
       mockClient.inactiveObjects.mockRejectedValue(new Error("list failed"))
       mockClient.activate.mockResolvedValue(success)
@@ -980,7 +1014,8 @@ describe("AdtObjectActivator", () => {
       expect(mockClient.activate).toHaveBeenCalledWith("ZCL_TEST", classUri, undefined, true)
     })
 
-    it("does not report a failure when reloading the structure fails", async () => {
+    it("does not report a failure when reloading the structure fails and verification is off", async () => {
+      mocks.verification = false
       const clas = abapObject({ name: "ZCL_TEST", type: "CLAS/OC", path: classUri })
       clas.loadStructure.mockRejectedValue(new Error("network down"))
       mockClient.activate.mockResolvedValue(success)
@@ -990,6 +1025,18 @@ describe("AdtObjectActivator", () => {
 
       expect(result).toEqual({ ok: true })
       expect(activator["emitter"].fire).toHaveBeenCalled()
+    })
+
+    it("does not emit success when opted-in post-activation state verification fails", async () => {
+      mocks.verification = true
+      const object = abapObject({ name: "ZTEST", type: "PROG/P", path: programUri })
+      mockClient.inactiveObjects.mockRejectedValue(new Error("inactive list failed"))
+      mockClient.activate.mockResolvedValue(success)
+      const activator = AdtObjectActivator.get("conn")
+      const result = await activator.activate(object, vsUri("/ZTEST"))
+      expect(result.ok).toBe(false)
+      expect(result.summary).toContain("Could not verify the active state")
+      expect(activator["emitter"].fire).not.toHaveBeenCalled()
     })
 
     it("reloads again when the reload returned a stale inactive structure", async () => {
@@ -1007,23 +1054,87 @@ describe("AdtObjectActivator", () => {
       expect(clas.structure.metaData["adtcore:version"]).toBe("active")
     })
 
-    it("reports an object that is still inactive after SAP reported success", async () => {
-      const clas = abapObject({ name: "ZCL_TEST", type: "CLAS/OC", path: classUri })
-      clas.loadStructure.mockImplementation(async () => {
-        clas.structure = { metaData: { "adtcore:version": "inactive" } }
-        return clas.structure
-      })
+    it("reports an object that is still inactive after SAP reported success when opted in", async () => {
+      mocks.verification = true
+      const program = abapObject({ name: "ZTEST", type: "PROG/P", path: programUri })
+      mockClient.inactiveObjects.mockResolvedValue([{ object: { "adtcore:uri": programUri } }])
       mockClient.activate.mockResolvedValue(success)
       const activator = AdtObjectActivator.get("conn")
 
-      const result = await activator.activate(clas, vsUri("/ZCL_TEST"))
+      const result = await activator.activate(program, vsUri("/ZTEST"))
 
       expect(result.ok).toBe(false)
-      expect(result.summary).toContain("ZCL_TEST is still inactive")
+      expect(result.summary).toContain("ZTEST is still inactive")
       expect(activator["emitter"].fire).not.toHaveBeenCalled()
     })
 
+    describe.each([false, undefined])("normal activation with setting %s", setting => {
+      beforeEach(() => {
+        mocks.verification = setting
+      })
+
+      it.each(["PROG/P", "PROG/I", "CLAS/OC", "CLAS/I"])(
+        "does not read or modify source for %s, even when source access would fail",
+        type => {
+          // Make any accidental verification read fail loudly, not just return harmless text.
+          mockStatelessClient.getObjectSource.mockRejectedValue(new Error("must not read source"))
+          const object = abapObject({ name: "ZTEST", type, path: programUri })
+          object.read.mockRejectedValue(new Error("must not compare editor"))
+          object.loadStructure.mockImplementation(async () => {
+            object.structure = { metaData: { "adtcore:version": "inactive" } }
+          })
+          mockClient.activate.mockResolvedValue(success)
+          const activator = AdtObjectActivator.get("conn")
+          return activator
+            .activate(object, vsUri("/ZTEST"), true, "different editor text")
+            .then(result => {
+              expect(result).toEqual({ ok: true })
+              expect(object.read).not.toHaveBeenCalled()
+              expect(mockClient.activate).toHaveBeenCalledExactlyOnceWith(
+                "ZTEST",
+                programUri,
+                undefined,
+                true
+              )
+              expect(activator["emitter"].fire).toHaveBeenCalledExactlyOnceWith({
+                connectionId: "conn",
+                objects: [
+                  {
+                    "adtcore:uri": programUri,
+                    "adtcore:type": type,
+                    "adtcore:name": "ZTEST",
+                    "adtcore:parentUri": ""
+                  }
+                ],
+                object,
+                uri: vsUri("/ZTEST"),
+                mainProg: undefined
+              })
+              expect(mocks.getConfiguration).toHaveBeenCalledExactlyOnceWith("abapfs")
+              expect(mocks.getSetting).toHaveBeenCalledExactlyOnceWith(
+                "activation.experimentalVerification",
+                false
+              )
+            })
+        }
+      )
+
+      it("preserves activation failures and never emits success", async () => {
+        const object = abapObject({ name: "ZTEST", type: "PROG/P", path: programUri })
+        mockClient.activate.mockResolvedValue(failure("Syntax error"))
+        const activator = AdtObjectActivator.get("conn")
+        const result = await activator.activate(object, vsUri("/ZTEST"), false, "editor")
+        expect(result.ok).toBe(false)
+        expect(result.summary).toContain("Syntax error")
+        expect(activator["emitter"].fire).not.toHaveBeenCalled()
+        expect(object.read).not.toHaveBeenCalled()
+      })
+    })
+
     describe("editor source check", () => {
+      beforeEach(() => {
+        mocks.verification = true
+      })
       const editorProgram = () => {
         const program = abapObject({ name: "ZTEST", type: "PROG/P", path: programUri })
         mockClient.activate.mockResolvedValue(success)
@@ -1043,7 +1154,7 @@ describe("AdtObjectActivator", () => {
         )
 
         expect(result.ok).toBe(false)
-        expect(result.summary).toContain("doesn't match your editor")
+        expect(result.summary).toContain("doesn't match the expected saved source")
         expect(program.loadStructure).toHaveBeenCalledWith(true)
         expect(mockClient.activate).not.toHaveBeenCalled()
       })
@@ -1064,15 +1175,15 @@ describe("AdtObjectActivator", () => {
         expect(mockClient.activate).toHaveBeenCalled()
       })
 
-      it("still activates when the SAP source cannot be read", async () => {
+      it("refuses activation when the opted-in source check cannot read SAP", async () => {
         const program = editorProgram()
         program.read.mockRejectedValue(new Error("network down"))
         const activator = AdtObjectActivator.get("conn")
 
         const result = await activator.activate(program, vsUri("/ZTEST"), true, "REPORT ztest.")
 
-        expect(result).toEqual({ ok: true })
-        expect(mockClient.activate).toHaveBeenCalled()
+        expect(result.ok).toBe(false)
+        expect(mockClient.activate).not.toHaveBeenCalled()
       })
 
       it("skips objects that have no editable source", async () => {
@@ -1112,18 +1223,30 @@ describe("AdtObjectActivator", () => {
         )
 
       beforeEach(() => {
+        mocks.verification = true
         mockClient.activate.mockResolvedValue(success)
         sapSources(classSource("v3"), classSource("v4"))
       })
 
       /** SAP lists M1 once two saves rewrote it, and an activation clears the list */
       const simulateSap = ({ listsAfterSaving = true, activationClears = true } = {}) => {
-        const sap = { listed: false, saves: 0 }
-        mocks.writeFile.mockImplementation(async () => {
+        const sap = {
+          listed: false,
+          saves: 0,
+          active: classSource("v3"),
+          inactive: classSource("v4")
+        }
+        mockStatelessClient.getObjectSource.mockImplementation(
+          async (_path: string, options: { version: string }) =>
+            options.version === "active" ? sap.active : sap.inactive
+        )
+        mocks.writeFile.mockImplementation(async (_uri: unknown, content: Buffer) => {
+          sap.inactive = content.toString()
           sap.saves++
           if (listsAfterSaving && sap.saves === 2) sap.listed = true
         })
         mockClient.activate.mockImplementation(async () => {
+          if (sap.listed) sap.active = sap.inactive
           if (activationClears) sap.listed = false
           return success
         })
@@ -1141,11 +1264,112 @@ describe("AdtObjectActivator", () => {
         const result = await activator.activate(mainInclude(), uri)
 
         expect(result).toEqual({ ok: true })
+        expect(activator["emitter"].fire).toHaveBeenCalledTimes(1)
         expect(mockClient.activate).toHaveBeenCalledTimes(2)
         expect(mocks.writeFile.mock.calls).toEqual([
           [uri, Buffer.from(markMethods(classSource("v4"), ["M1"]))],
           [uri, Buffer.from(classSource("v4"))]
         ])
+      })
+
+      it("never writes recovery source after the first activation fails", async () => {
+        simulateSap()
+        mockClient.activate.mockResolvedValue(failure("Syntax error"))
+        const activator = AdtObjectActivator.get("conn")
+        const result = await activator.activate(mainInclude(), vsUri("/ZCL_TEST.clas.abap"), false)
+        expect(result.ok).toBe(false)
+        expect(mocks.writeFile).not.toHaveBeenCalled()
+        expect(activator["emitter"].fire).not.toHaveBeenCalled()
+      })
+
+      it("never reports success when the second activation fails", async () => {
+        simulateSap()
+        mockClient.activate
+          .mockResolvedValueOnce(success)
+          .mockResolvedValue(failure("Syntax error"))
+        const activator = AdtObjectActivator.get("conn")
+        const result = await activator.activate(mainInclude(), vsUri("/ZCL_TEST.clas.abap"), false)
+        expect(result.ok).toBe(false)
+        expect(mocks.writeFile).toHaveBeenCalledTimes(2)
+        expect(activator["emitter"].fire).not.toHaveBeenCalled()
+      })
+
+      it("does not reactivate when restoring original source throws", async () => {
+        simulateSap()
+        const save = mocks.writeFile.getMockImplementation()!
+        mocks.writeFile
+          .mockImplementationOnce(save)
+          .mockRejectedValueOnce(new Error("restore failed"))
+        const activator = AdtObjectActivator.get("conn")
+        const result = await activator.activate(mainInclude(), vsUri("/ZCL_TEST.clas.abap"))
+        expect(result.ok).toBe(false)
+        expect(mockClient.activate).toHaveBeenCalledTimes(1)
+        expect(activator["emitter"].fire).not.toHaveBeenCalled()
+      })
+
+      it.each([1, 2])("detects a silently cancelled recovery save at stage %s", async stage => {
+        vi.useFakeTimers()
+        try {
+          simulateSap()
+          const save = mocks.writeFile.getMockImplementation()!
+          let writes = 0
+          mocks.writeFile.mockImplementation(async (...args) => {
+            writes++
+            if (writes !== stage) await save(...args)
+          })
+          const activator = AdtObjectActivator.get("conn")
+          const pending = activator.activate(mainInclude(), vsUri("/ZCL_TEST.clas.abap"))
+          await vi.runAllTimersAsync()
+          const result = await pending
+          expect(result.ok).toBe(false)
+          expect(mocks.writeFile).toHaveBeenCalledTimes(stage)
+          expect(mockClient.activate).toHaveBeenCalledTimes(1)
+          expect(activator["emitter"].fire).not.toHaveBeenCalled()
+        } finally {
+          vi.useRealTimers()
+        }
+      })
+
+      it("stops without writes when source changes after the first activation", async () => {
+        const sap = simulateSap()
+        mockClient.activate.mockImplementation(async () => {
+          sap.inactive = classSource("concurrent edit")
+          return success
+        })
+        const activator = AdtObjectActivator.get("conn")
+        const result = await activator.activate(mainInclude(), vsUri("/ZCL_TEST.clas.abap"))
+        expect(result.ok).toBe(false)
+        expect(result.summary).toContain("changed during activation")
+        expect(mocks.writeFile).not.toHaveBeenCalled()
+        expect(activator["emitter"].fire).not.toHaveBeenCalled()
+      })
+
+      it("checks the recovered active source rather than trusting an empty inactive list", async () => {
+        const sap = simulateSap()
+        mockClient.activate.mockImplementation(async () => {
+          sap.listed = false
+          return success
+        })
+        const activator = AdtObjectActivator.get("conn")
+        const result = await activator.activate(mainInclude(), vsUri("/ZCL_TEST.clas.abap"))
+        expect(result.ok).toBe(false)
+        expect(activator["emitter"].fire).not.toHaveBeenCalled()
+      })
+
+      it("skips all experimental checks and recovery when disabled", async () => {
+        mocks.verification = false
+        const main = mainInclude()
+        main.read.mockResolvedValue("different source")
+        main.lockObject.loadStructure.mockImplementation(async () => {
+          main.lockObject.structure = { metaData: { "adtcore:version": "inactive" } }
+        })
+        const activator = AdtObjectActivator.get("conn")
+        const result = await activator.activate(main, vsUri("/ZCL_TEST.clas.abap"), true, "editor")
+        expect(result).toEqual({ ok: true })
+        expect(main.read).not.toHaveBeenCalled()
+        expect(mockStatelessClient.getObjectSource).not.toHaveBeenCalled()
+        expect(mocks.writeFile).not.toHaveBeenCalled()
+        expect(mocks.getConfiguration).toHaveBeenCalledWith("abapfs")
       })
 
       it("fails when saving again does not list the method", async () => {
@@ -1169,7 +1393,7 @@ describe("AdtObjectActivator", () => {
         expect(result.summary).toContain("M1 of ZCL_TEST")
       })
 
-      it("restores the source when saving the marked one fails", async () => {
+      it("does not blindly overwrite source when saving the marked one fails", async () => {
         simulateSap()
         mocks.writeFile.mockRejectedValueOnce(new Error("locked"))
         const activator = AdtObjectActivator.get("conn")
@@ -1178,7 +1402,7 @@ describe("AdtObjectActivator", () => {
         const result = await activator.activate(mainInclude(), uri)
 
         expect(result.ok).toBe(false)
-        expect(mocks.writeFile).toHaveBeenLastCalledWith(uri, Buffer.from(classSource("v4")))
+        expect(mocks.writeFile).toHaveBeenCalledTimes(1)
       })
 
       it("does not save other class includes, it only reports the method", async () => {
@@ -1202,7 +1426,10 @@ describe("AdtObjectActivator", () => {
       })
 
       it("activates as usual when every changed method is listed", async () => {
-        mockClient.inactiveObjects.mockResolvedValue([{ object: listedM1 }])
+        mockClient.inactiveObjects
+          .mockResolvedValueOnce([{ object: listedM1 }])
+          .mockResolvedValueOnce([{ object: listedM1 }])
+          .mockResolvedValue([])
         const activator = AdtObjectActivator.get("conn")
 
         const result = await activator.activate(mainInclude(), vsUri("/ZCL_TEST.clas.abap"))
@@ -1211,14 +1438,14 @@ describe("AdtObjectActivator", () => {
         expect(mocks.writeFile).not.toHaveBeenCalled()
       })
 
-      it("still activates when the class source cannot be read", async () => {
+      it("refuses activation when opted-in method verification cannot read SAP", async () => {
         mockStatelessClient.getObjectSource.mockRejectedValue(new Error("network down"))
         const activator = AdtObjectActivator.get("conn")
 
         const result = await activator.activate(mainInclude(), vsUri("/ZCL_TEST.clas.abap"))
 
-        expect(result).toEqual({ ok: true })
-        expect(mockClient.activate).toHaveBeenCalled()
+        expect(result.ok).toBe(false)
+        expect(mockClient.activate).not.toHaveBeenCalled()
       })
 
       it("does not read class sources for programs", async () => {

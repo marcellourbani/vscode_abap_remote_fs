@@ -17,6 +17,8 @@ vi.mock("vscode", () => ({
   })
 }))
 
+vi.mock("../config", () => ({ formatKey: (key: string) => key.toLowerCase() }))
+
 vi.mock("../commands", () => ({
   AbapFsCommands: {
     refreshHierarchy: "abapfs.refreshHierarchy",
@@ -51,7 +53,7 @@ vi.mock("../lib", () => ({
 }))
 
 vi.mock("./conections", () => ({
-  getClient: vi.fn().mockReturnValue({
+  getOrCreateClient: vi.fn().mockReturnValue({
     typeHierarchy: vi.fn().mockResolvedValue([])
   }),
   ADTSCHEME: "adt"
@@ -69,10 +71,35 @@ vi.mock("../services/funMessenger", () => ({
 }))
 
 import { ClassHierarchyLensProvider } from "./classhierarchy"
+import { getOrCreateClient } from "./conections"
 import { findAbapObject } from "./operations/AdtObjectFinder"
 import type { Mock } from "vitest"
 
 describe("ClassHierarchyLensProvider", () => {
+  it("acquires clients only while fetching and retries after initialization failure", async () => {
+    vi.mocked(getOrCreateClient).mockClear()
+    const cache = ClassHierarchyLensProvider["caches"].get("lazy-retry")
+    const hierarchy = cache("CLASS ZCL_TEST", {
+      url: "/source",
+      body: "CLASS ZCL_TEST DEFINITION.",
+      position: { line: 0, character: 6 } as any
+    })
+    expect(getOrCreateClient).not.toHaveBeenCalled()
+    vi.mocked(getOrCreateClient).mockRejectedValueOnce(new Error("Login cancelled"))
+    await expect(hierarchy.refreshParents("CLASS ZCL_TEST", true)).rejects.toThrow(
+      "Login cancelled"
+    )
+    const client = { typeHierarchy: vi.fn().mockResolvedValue([]) }
+    vi.mocked(getOrCreateClient).mockResolvedValueOnce(client as any)
+    await hierarchy.refreshParents("CLASS ZCL_TEST", true)
+    expect(client.typeHierarchy).toHaveBeenCalled()
+
+    const replacement = { typeHierarchy: vi.fn().mockResolvedValue([]) }
+    vi.mocked(getOrCreateClient).mockResolvedValueOnce(replacement as any)
+    await hierarchy.refreshParents("CLASS ZCL_TEST", true)
+    expect(replacement.typeHierarchy).toHaveBeenCalled()
+  })
+
   it("is a singleton - get() returns same instance", () => {
     const a = ClassHierarchyLensProvider.get()
     const b = ClassHierarchyLensProvider.get()

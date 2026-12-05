@@ -73,7 +73,7 @@ vi.mock("fp-ts/lib/Option", () => ({
 vi.mock("./storage", () => ({ saveRepos: vi.fn() }))
 
 vi.mock("../../adt/conections", () => ({
-  getClient: vi.fn()
+  getOrCreateClient: vi.fn()
 }))
 
 import {

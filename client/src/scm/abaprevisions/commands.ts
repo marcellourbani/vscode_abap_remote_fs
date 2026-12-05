@@ -10,9 +10,8 @@ import {
 import { funWindow as window } from "../../services/funMessenger"
 import {
   abapUri,
-  uriRoot,
   getOrCreateRoot,
-  getClient,
+  getOrCreateClient,
   ADTSCHEME,
   rootIsConnected
 } from "../../adt/conections"
@@ -168,7 +167,8 @@ export class AbapRevisionCommands {
   private static async remoteDiff(uri: Uri) {
     if (!abapUri(uri)) return
     try {
-      const file = uriRoot(uri).getNode(uri.path)
+      const root = await getOrCreateRoot(uri.authority)
+      const file = await root.getNodeAsync(uri.path)
       if (!isAbapFile(file)) return
       const { remote, userCancel } = await RemoteManager.get().selectConnection(
         undefined,
@@ -309,7 +309,8 @@ export class AbapRevisionCommands {
   private static async mergeConflicts(uri: Uri) {
     if (!abapUri(uri)) return
     try {
-      const file = uriRoot(uri).getNode(uri.path)
+      const root = await getOrCreateRoot(uri.authority)
+      const file = await root.getNodeAsync(uri.path)
       if (!isAbapFile(file)) return
       const { remote, userCancel } = await RemoteManager.get().selectConnection(
         undefined,
@@ -377,7 +378,7 @@ export class AbapRevisionCommands {
         let count = 0
         const scm = group.resourceStates[0]?.ascm
         if (!scm) return
-        const client = getClient(scm.connId)
+        const client = await getOrCreateClient(scm.connId)
         for (const s of group.resourceStates) {
           if (tok.isCancellationRequested) return
           const increment = (count * 100) / group.resourceStates.length

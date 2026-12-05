@@ -54,7 +54,13 @@ interface GetWorkflowInput extends WorkflowIdInput {
 
 class ListRepositoryWorkflowsTool implements vscode.LanguageModelTool<Record<string, never>> {
   async prepareInvocation() {
-    return { invocationMessage: "Listing repository workflows" }
+    return {
+      invocationMessage: "Listing repository workflows",
+      confirmationMessages: {
+        title: "List Repository Workflows",
+        message: new vscode.MarkdownString("List all repository comparison workflows.")
+      }
+    }
   }
 
   async invoke(options: vscode.LanguageModelToolInvocationOptions<Record<string, never>>) {
@@ -97,11 +103,36 @@ export class GetRepositoryWorkflowTool implements vscode.LanguageModelTool<GetWo
         : action === "markPending"
           ? `Resetting ${(options.input.assistedApplyObjectKeys ?? []).length} Copilot-assisted apply object${(options.input.assistedApplyObjectKeys ?? []).length === 1 ? "" : "s"} to pending`
           : `Setting the Copilot decision for ${options.input.objectKey ?? "one assisted-apply object"}`
+    const keyCount = (options.input.assistedApplyObjectKeys ?? []).length
+    const workflowId = `\`${options.input.workflowId}\``
+    const confirmationMessages =
+      action === "get"
+        ? {
+            title: "Read Repository Workflow",
+            message: new vscode.MarkdownString(`Read \`${requested}\` of workflow ${workflowId}`)
+          }
+        : action === "setDecision"
+          ? {
+              title: "Set Assisted-Apply Decision",
+              message: new vscode.MarkdownString(
+                `Set decision \`${options.input.assistedApplyDecision ?? "?"}\` for \`${options.input.objectKey ?? "one object"}\` in workflow ${workflowId}`
+              )
+            }
+          : {
+              title:
+                action === "markDone"
+                  ? "Mark Assisted-Apply Objects Done"
+                  : "Reset Assisted-Apply Objects to Pending",
+              message: new vscode.MarkdownString(
+                `${action === "markDone" ? "Mark done" : "Reset to pending"}: ${keyCount} object(s) in workflow ${workflowId}`
+              )
+            }
     return {
       invocationMessage:
         action === "get"
           ? `Reading repository workflow ${requested} for ${options.input.workflowId}`
-          : actionMessage
+          : actionMessage,
+      confirmationMessages
     }
   }
 
@@ -442,7 +473,13 @@ class OpenRepositoryWorkflowTool implements vscode.LanguageModelTool<WorkflowIdI
     options: vscode.LanguageModelToolInvocationPrepareOptions<WorkflowIdInput>
   ) {
     return {
-      invocationMessage: `Opening repository workflow ${options.input.workflowId}`
+      invocationMessage: `Opening repository workflow ${options.input.workflowId}`,
+      confirmationMessages: {
+        title: "Open Repository Workflow",
+        message: new vscode.MarkdownString(
+          `Open repository workflow \`${options.input.workflowId}\``
+        )
+      }
     }
   }
 
@@ -463,7 +500,13 @@ class PrepareRepositoryAssistedApplyTool implements vscode.LanguageModelTool<Pre
     options: vscode.LanguageModelToolInvocationPrepareOptions<PrepareAssistedApplyInput>
   ) {
     return {
-      invocationMessage: `Preparing ${options.input.comparisonBasis ?? "formatted"} assisted-apply plan for ${options.input.workflowId}`
+      invocationMessage: `Preparing ${options.input.comparisonBasis ?? "formatted"} assisted-apply plan for ${options.input.workflowId}`,
+      confirmationMessages: {
+        title: "Prepare Assisted-Apply Plan",
+        message: new vscode.MarkdownString(
+          `Prepare a \`${options.input.comparisonBasis ?? "formatted"}\` assisted-apply plan for workflow \`${options.input.workflowId}\``
+        )
+      }
     }
   }
 
