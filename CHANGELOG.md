@@ -1,5 +1,28 @@
 # Changelog
 
+## 2.16.0
+
+### Minor Changes
+
+- 3c43d0c: SAP Testing Framework - give more power to the user, improve helpers
+- 1b4ea23: switch getClient to getOrCreateClient
+- 13c8031: add ABAP documentation tool
+- 5ef60d4: kerberos token negotiation
+
+### Patch Changes
+
+- 9dcf152: remove unused test tool
+- 621897f: Editor activation no longer reports success when SAP keeps the object inactive, refuses to activate when the SAP source differs from the saved editor content, and activates class methods that SAP saved without listing them as inactive, instead of leaving their old code running
+- aacbae5: set canRequestPreApproval to true for all LM tools
+- 7d6f308: show confirmation messages with inputs for all language model tools while they run
+- 114cf22: Data query export: dates stringified by Date.toString() no longer shift to the previous day in timezones behind UTC. Engine limit messages always use English number formatting
+- aacbae5: Explain how to recover when VS Code omits a Copilot tool invocation context while managing subagents.
+- b479e8e: ACP chat fixes
+- ab32c69: editor activation fixes and setting
+- ab32c69: Gate single-object activation verification and omitted-method recovery behind the default-off experimental setting abapfs.activation.experimentalVerification. Reuse edit verification's conservative source comparison, parse method boundaries safely, preserve the pre-activation recovery snapshot, verify recovery writes and active source, and defer success notifications until recovery completes.
+- d52589b: Kerberos SSO: send an Accept header in the handshake and authenticate ADT requests with the SSO cookies only, without a placeholder Basic password
+- dd1abef: MCP server: upgrade to MCP TypeScript SDK v2, support clients using the new `server/discover` handshake, advertise each tool's original input schema, and share the general ABAP FS skills with MCP clients (respecting the skills you switch off)
+
 ## 2.15.0
 
 ### Minor Changes
