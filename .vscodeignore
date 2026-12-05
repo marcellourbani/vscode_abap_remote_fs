@@ -45,6 +45,12 @@ client/out/**
 client/package.json
 client/src/**
 client/templates/**
+client/vendor/**
+client/.kerberos-prebuilds/**
+!client/dist/node_modules/
+!client/dist/node_modules/kerberos/**
+!server/dist/node_modules/
+!server/dist/node_modules/kerberos/**
 client/__mocks__/**
 client/media/**
 client/tsconfig.json

@@ -63,6 +63,7 @@ function copyFile(src: string, dest: string, optional = false) {
 
 function copyClientAssets() {
   if (existsSync(at("media"))) copyDir(at("media"), at("dist/media"))
+  copyKerberosPackage()
   // The notifier's native executables cannot be inlined into the JavaScript bundle.
   const notifierPkg = packageDir("node-notifier")
   copyDir(resolve(notifierPkg, "vendor"), at("dist/vendor/node-notifier"))
@@ -97,12 +98,41 @@ function copyClientAssets() {
   for (const [pkg, src, filter] of sources) copyDir(src, resolve(nm, pkg), filter)
 }
 
+function copyKerberosPackage() {
+  const packageRoot = packageDir("kerberos")
+  const destination = at("dist/node_modules/kerberos")
+  copyDir(
+    packageRoot,
+    destination,
+    source => skipSidecarsAndReadme(source) && !source.endsWith("/build/Release/kerberos.node")
+  )
+  const prebuildRoot = at(".kerberos-prebuilds")
+  const sharedPrebuildRoot = at("dist/vendor/kerberos-prebuilds")
+  for (const target of [
+    "darwin-arm64",
+    "darwin-x64",
+    "linux-arm64",
+    "linux-s390x",
+    "linux-x64",
+    "win32-x64"
+  ])
+    copyFile(
+      resolve(prebuildRoot, target, "kerberos.node"),
+      resolve(sharedPrebuildRoot, target, "kerberos.node")
+    )
+  writeFileSync(
+    resolve(destination, "lib/util.js"),
+    `"use strict"\n\nfunction loadBindings() {\n  const target = process.platform + "-" + process.arch\n  const supported = new Set(["darwin-arm64", "darwin-x64", "linux-arm64", "linux-s390x", "linux-x64", "win32-x64"])\n  if (!supported.has(target)) throw new Error("Kerberos has no upstream prebuild for " + target)\n  return require(require("node:path").join(__dirname, "../../../vendor/kerberos-prebuilds", target, "kerberos.node"))\n}\n\nmodule.exports = { loadBindings }\n`
+  )
+}
+
 // `addWatchFile` keeps `--watch` honest (recopies on edits); `writeBundle` runs after the
 // output is on disk.
 const copyClientAssetsPlugin = {
   name: "abapfs:copy-client-assets",
   buildStart(this: { addWatchFile(id: string): void }) {
     this.addWatchFile(at("media"))
+    this.addWatchFile(at(".kerberos-prebuilds"))
     this.addWatchFile(at("../DOCUMENTATION.md"))
     this.addWatchFile(at("templates"))
   },
@@ -119,8 +149,8 @@ const copyRuntimeAssetsPlugin = {
   }
 }
 
-// deps.alwaysBundle inlines every dependency (the VSIX ships no node_modules); only the
-// host/spec-provided packages in each build's `external` stay external. The package script
+// deps.alwaysBundle inlines every dependency; host/spec packages and kerberos stay external.
+// The package script
 // pre-cleans dist once, so each entry must leave outputs from the other entries intact.
 const shared = {
   format: "esm" as const,
@@ -142,7 +172,7 @@ export default defineConfig([
     tsconfig: "tsconfig.json",
     sourcemap: true,
     minify: minifyKeepClasses,
-    inputOptions: { external: ["vscode", /^@playwright\/mcp(\/|$)/] },
+    inputOptions: { external: ["vscode", "kerberos", /^@playwright\/mcp(\/|$)/] },
     plugins: [copyClientAssetsPlugin]
   },
   {

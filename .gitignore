@@ -41,3 +41,4 @@ entities.json
 # Graphify generated knowledge-graph output (regenerable via /graphify)
 graphify-out/
 **/graphify-out/
+client/.kerberos-prebuilds/

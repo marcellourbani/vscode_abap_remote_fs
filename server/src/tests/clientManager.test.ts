@@ -1,7 +1,8 @@
-const { sendRequest, readConfiguration, showWarningMessage } = vi.hoisted(() => ({
+const { sendRequest, readConfiguration, showWarningMessage, serverLog } = vi.hoisted(() => ({
   sendRequest: vi.fn(),
   readConfiguration: vi.fn(),
-  showWarningMessage: vi.fn()
+  showWarningMessage: vi.fn(),
+  serverLog: vi.fn()
 }))
 
 vi.mock("vscode-languageserver", () => ({
@@ -10,7 +11,7 @@ vi.mock("vscode-languageserver", () => ({
     sendRequest,
     sendNotification: vi.fn(),
     window: { showWarningMessage },
-    console: { error: vi.fn(), warn: vi.fn(), info: vi.fn(), log: vi.fn() }
+    console: { error: vi.fn(), warn: vi.fn(), info: vi.fn(), log: serverLog }
   })
 }))
 vi.mock("../clientapis", () => ({ readConfiguration }))
@@ -44,7 +45,8 @@ vi.mock("abap-adt-api", () => ({
   isHttpError: vi.fn(() => false),
   session_types: { stateful: "stateful", stateless: "stateless" }
 }))
-vi.mock("vscode-abap-remote-fs-sharedapi", () => ({
+vi.mock("vscode-abap-remote-fs-sharedapi", async importOriginal => ({
+  ...(await importOriginal<typeof import("vscode-abap-remote-fs-sharedapi")>()),
   getAuthMethod: (conf: { authMethod?: string }) => conf.authMethod ?? "basic",
   Methods: {
     getAuthHeaders: "getAuthHeaders",
@@ -59,6 +61,7 @@ import { browserSsoLoginCompleted, clientFromKey, connectionFolderChanged } from
 afterEach(() => {
   sendRequest.mockReset()
   readConfiguration.mockReset()
+  serverLog.mockClear()
 })
 
 async function serverSsoClient(name: string, authMethod = "browser_sso") {
@@ -208,6 +211,14 @@ test("passes Kerberos cookies through a cookie session, not static headers", asy
     const options = vi.mocked(ADTClient).mock.calls.at(-1)?.[5] as any
     expect(options).not.toHaveProperty("headers.Cookie")
     expect(options.session.id).toBe("kerberos:kerberos100")
+    expect(options.extensions).toEqual([expect.objectContaining({ id: "kerberos:negotiate" })])
+    const traces = serverLog.mock.calls
+      .map(([message]) => String(message))
+      .filter(message => message.startsWith("[kerberos]"))
+    expect(
+      traces.some(message => message.includes("session.configured external=true basicAuth=false"))
+    ).toBe(true)
+    expect(traces.join("\n")).not.toMatch(/kerberos100|sap\.example\.com|MYSAPSSO2|ticket/)
     await expect(options.session.renew({ reason: "initial-login", client: main })).resolves.toEqual(
       { cookieHeader: "MYSAPSSO2=ticket", replace: true }
     )

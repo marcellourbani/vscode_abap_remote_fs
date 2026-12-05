@@ -10,12 +10,16 @@ import { types } from "util"
 import * as https from "https"
 import { readFileSync, existsSync } from "fs"
 import { readConfiguration } from "./clientapis"
+import { GSS_MECH_OID_SPNEGO, initializeClient } from "kerberos"
 import {
   type ClientConfiguration,
   type AuthHeadersResponse,
   type BrowserSsoCookieUpdate,
   type CertAuthTransport,
   getAuthMethod,
+  createKerberosSessionOptions,
+  assertKerberosPlatformSupported,
+  kerberosService,
   Methods,
   type CommLogTogglePayload
 } from "vscode-abap-remote-fs-sharedapi"
@@ -44,6 +48,7 @@ interface ServerConnectionState {
 }
 
 const connectionStates = new Map<string, ServerConnectionState>()
+let lastKerberosSessionId = 0
 
 type ServerSslConfig = ReturnType<typeof createSSLConfig> & {
   debugCallback?: (logData: LogData) => void
@@ -294,9 +299,15 @@ function createServerKerberosOptions(
   conf: ClientConfiguration,
   initialCookie: string | undefined
 ) {
+  const sessionId = ++lastKerberosSessionId
+  const trace = (message: string) => log(`[kerberos][server] session=${sessionId} ${message}`)
+  trace(`session.create initialCookiePresent=${!!initialCookie}`)
+  assertKerberosPlatformSupported()
   let pending = initialCookie
   const fetchCookies = async () => {
+    trace("auth-bridge.request")
     const auth = await fetchAuthHeaders(conf.name)
+    trace(`auth-bridge.response received=${!!auth} cookiesPresent=${!!auth?.httpHeaders?.Cookie}`)
     return auth?.httpHeaders?.Cookie
   }
   const loadCookies = async () => {
@@ -304,14 +315,23 @@ function createServerKerberosOptions(
     pending = undefined
     return cookie ?? fetchCookies()
   }
-  return createCookieSessionOptions({
-    id: `kerberos:${state.key}`,
-    loadCookies,
-    acquireCookies: fetchCookies,
-    onStatefulSessionLost: ({ client }) => {
-      client.stateful = session_types.stateless
-    }
-  })
+  return createKerberosSessionOptions(
+    {
+      id: `kerberos:${state.key}`,
+      loadCookies,
+      acquireCookies: fetchCookies,
+      onStatefulSessionLost: ({ client }) => {
+        trace("session.stateful-lost resettingToStateless=true")
+        client.stateful = session_types.stateless
+      }
+    },
+    conf.url,
+    () =>
+      initializeClient(kerberosService(conf.kerberosAuth, conf.url), {
+        mechOID: GSS_MECH_OID_SPNEGO
+      }),
+    trace
+  )
 }
 
 const refreshClient = async (state: ServerConnectionState, conf: ClientConfiguration) => {
@@ -328,9 +348,14 @@ const refreshClient = async (state: ServerConnectionState, conf: ClientConfigura
     const authResponse =
       authMethod === "browser_sso" ? undefined : await fetchAuthHeaders(conf.name)
     if (state.removed || state.generation !== generation) return
-    log(
-      `[server] refreshClient: auth response received for ${state.key}: ${authResponse ? [authResponse.httpHeaders ? "httpHeaders" : undefined, authResponse.certAuth ? "certAuth" : undefined].filter(Boolean).join(",") : "null"}`
-    )
+    if (authMethod === "kerberos")
+      log(
+        `[kerberos][server] auth-bridge.initial received=${!!authResponse} cookiesPresent=${!!authResponse?.httpHeaders?.Cookie}`
+      )
+    else
+      log(
+        `[server] refreshClient: auth response received for ${state.key}: ${authResponse ? [authResponse.httpHeaders ? "httpHeaders" : undefined, authResponse.certAuth ? "certAuth" : undefined].filter(Boolean).join(",") : "null"}`
+      )
 
     if (authMethod === "browser_sso") {
       pwdOrFetch = "browser-sso-auth"
@@ -366,7 +391,9 @@ const refreshClient = async (state: ServerConnectionState, conf: ClientConfigura
         // cookies go to the cookie session below, never to static headers
         kerberosCookie = authResponse?.httpHeaders?.Cookie
         if (!kerberosCookie)
-          warn(`${authMethod} auth headers missing for ${state.key} — user may need to reconnect`)
+          log(
+            "[kerberos][server] auth-bridge.initial noCachedCookies=true nativeChallengeFallback=true"
+          )
       } else if (authResponse?.httpHeaders) {
         sslconf.headers = { ...sslconf.headers, ...authResponse.httpHeaders }
       }

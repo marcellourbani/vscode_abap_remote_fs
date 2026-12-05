@@ -4,9 +4,9 @@
  * Uses the OS-native credential stack to authenticate to SAP systems
  * with Kerberos/SPNEGO (e.g. SAP Secure Login Client on Windows).
  *
- * On Windows: invokes PowerShell with .NET HttpWebRequest +
- *   UseDefaultCredentials, which uses Windows SSPI automatically.
- *   Zero native modules required — no `kerberos` npm package.
+ * The upstream kerberos package answers HTTP Negotiate challenges with
+ * request-local SSPI/GSSAPI contexts. Windows also retains the PowerShell
+ * cookie bootstrap and SAP Secure Login Client certificate fallback.
  *
  * Flow:
  *  1. Windows domain user has a Kerberos TGT (domain login or SAP Secure Login Client)
@@ -23,17 +23,23 @@
  */
 
 import { execFile } from "child_process"
+import { type CookieSessionClient, type CookieSessionOptions } from "abap-adt-api"
+import { GSS_MECH_OID_SPNEGO, initializeClient } from "kerberos"
 import {
-  createCookieSessionOptions,
-  type CookieSessionClient,
-  type CookieSessionOptions
-} from "abap-adt-api"
+  assertKerberosPlatformSupported,
+  createKerberosSessionOptions,
+  kerberosService,
+  kerberosFailureDetails
+} from "vscode-abap-remote-fs-sharedapi"
 import { type AuthResult, type KerberosAuthConfig } from "./types"
 import { PasswordVault, log } from "../lib"
 import { formatKey } from "../config"
-import { buildCookieHeaders, errorMessage, sanitizeCookie, toStringArray } from "./utils"
+import { buildCookieHeaders, sanitizeCookie, toStringArray } from "./utils"
 
 const VAULT_SERVICE = "vscode.abapfs.kerberos"
+const traceKerberos = (message: string) => log.trace(`[kerberos][client] ${message}`)
+let lastBootstrapId = 0
+let lastSessionId = 0
 
 /** SAP session cookie name patterns that indicate successful authentication. */
 const SAP_AUTH_COOKIE_PATTERNS = [
@@ -50,25 +56,38 @@ function isAuthCookie(name: string): boolean {
 /** Store captured session cookies securely. */
 export async function storeKerberosCookies(connId: string, cookies: string[]): Promise<void> {
   const vault = PasswordVault.get()
-  await vault.setPassword(VAULT_SERVICE, formatKey(connId), JSON.stringify(cookies))
-  log.debug(`[kerberos] Stored ${cookies.length} cookies for ${connId}`)
+  traceKerberos(`cookies.store.start count=${cookies.length}`)
+  try {
+    await vault.setPassword(VAULT_SERVICE, formatKey(connId), JSON.stringify(cookies))
+  } catch (error) {
+    traceKerberos(`cookies.store.failed ${kerberosFailureDetails(error)}`)
+    throw new Error(`Kerberos cookie storage failed (${kerberosFailureDetails(error)}).`)
+  }
+  traceKerberos(`cookies.stored count=${cookies.length}`)
 }
 
 /** Retrieve stored session cookies. */
 export async function getKerberosCookies(connId: string): Promise<string[]> {
   const vault = PasswordVault.get()
-  const raw = await vault.getPassword(VAULT_SERVICE, formatKey(connId))
+  traceKerberos("cookies.read.start")
+  let raw: string | undefined | null
+  try {
+    raw = await vault.getPassword(VAULT_SERVICE, formatKey(connId))
+  } catch (error) {
+    traceKerberos(`cookies.read.failed ${kerberosFailureDetails(error)}`)
+    throw new Error(`Kerberos cookie retrieval failed (${kerberosFailureDetails(error)}).`)
+  }
   if (!raw) {
-    log.debug(`[kerberos] No cached cookies for ${connId}`)
+    traceKerberos("cookies.cache empty=true")
     return []
   }
   try {
     const parsed = JSON.parse(raw)
     const result = toStringArray(parsed)
-    log.debug(`[kerberos] Retrieved ${result.length} cached cookies for ${connId}`)
+    traceKerberos(`cookies.cache count=${result.length}`)
     return result
   } catch (e) {
-    log.debug(`[kerberos] Failed to parse cached cookies for ${connId}: ${e}`)
+    traceKerberos(`cookies.cache.invalid ${kerberosFailureDetails(e)}`)
     return []
   }
 }
@@ -76,8 +95,14 @@ export async function getKerberosCookies(connId: string): Promise<string[]> {
 /** Clear stored session cookies. */
 export async function clearKerberosCookies(connId: string): Promise<void> {
   const vault = PasswordVault.get()
-  await vault.deletePassword(VAULT_SERVICE, formatKey(connId))
-  log.debug(`[kerberos] Cleared cached cookies for ${connId}`)
+  traceKerberos("cookies.clear.start")
+  try {
+    await vault.deletePassword(VAULT_SERVICE, formatKey(connId))
+  } catch (error) {
+    traceKerberos(`cookies.clear.failed ${kerberosFailureDetails(error)}`)
+    throw new Error(`Kerberos cookie removal failed (${kerberosFailureDetails(error)}).`)
+  }
+  traceKerberos("cookies.cleared")
 }
 
 /**
@@ -92,7 +117,7 @@ export async function clearKerberosCookies(connId: string): Promise<void> {
  *           Works for SAP Secure Login Client (SLC) which installs X.509
  *           certificates into the Windows cert store.
  *
- * Output: JSON with { method, status, cookies, authHeader, certSubject?, error? }
+ * Output: JSON with { method, status, cookies, authHeader, error? }
  */
 function buildNegotiateScript(skipSsl: boolean): string {
   const lines: string[] = []
@@ -174,16 +199,14 @@ function buildNegotiateScript(skipSsl: boolean): string {
     `  } | Sort-Object NotAfter -Descending`,
     ``,
     `  $certCount = @($certs).Count`,
-    `  $triedCerts = @()`,
+    `  $triedCerts = 0`,
     ``,
     `  foreach ($cert in $certs) {`,
-    `    $subj = $cert.Subject`,
-    `    $thumb = $cert.Thumbprint`,
-    `    $triedCerts += "$subj ($thumb)"`,
+    `    $triedCerts++`,
     `    try {`,
     `      $r2 = DoRequest $uri $false $cert`,
     `      if ($r2.status -ge 200 -and $r2.status -lt 400) {`,
-    `        @{ method = 'certificate'; status = $r2.status; cookies = $r2.cookies; authHeader = $r2.authHeader; certSubject = $subj } | ConvertTo-Json -Compress`,
+    `        @{ method = 'certificate'; status = $r2.status; cookies = $r2.cookies; authHeader = $r2.authHeader } | ConvertTo-Json -Compress`,
     `        exit`,
     `      }`,
     `    } catch {`,
@@ -211,7 +234,6 @@ interface NegotiateResult {
   status: number
   cookies: string[]
   authHeader?: string
-  certSubject?: string // which cert worked (for certificate method)
 }
 
 interface NegotiateFailureResult {
@@ -219,7 +241,7 @@ interface NegotiateFailureResult {
   phase1Status?: number
   phase1Auth?: string
   certsFound?: number
-  certsTried?: string[]
+  certsTried?: number
 }
 
 type PowerShellNegotiateResult = NegotiateResult | NegotiateFailureResult
@@ -267,6 +289,9 @@ function runPowerShellNegotiate(
   targetSpn?: string
 ): Promise<NegotiateResult> {
   return new Promise((resolve, reject) => {
+    const bootstrapId = ++lastBootstrapId
+    const started = Date.now()
+    const trace = (message: string) => traceKerberos(`bootstrap=${bootstrapId} ${message}`)
     const safeUrl = url.replace(/'/g, "''")
     const safeTargetSpn = targetSpn ? targetSpn.replace(/'/g, "''") : undefined
     const script = buildNegotiateScript(skipSsl)
@@ -277,8 +302,8 @@ function runPowerShellNegotiate(
         `$TargetSpn = ${safeTargetSpn ? `'${safeTargetSpn}'` : "$null"}`
       ].join("\n")
     )
-    log.debug(
-      `[sso] Launching PowerShell SSO handshake for: ${url}${targetSpn ? `, targetSpn=${targetSpn}` : ""}`
+    trace(
+      `powershell.start timeoutMs=30000 skipTlsValidation=${skipSsl} spnOverride=${!!targetSpn}`
     )
     const child = execFile(
       "powershell.exe",
@@ -286,32 +311,44 @@ function runPowerShellNegotiate(
       { timeout: 30_000, windowsHide: true },
       (error, stdout, stderr) => {
         if (error) {
-          log.debug(`[sso] PowerShell process error: ${error.message}`)
-          if (stderr) log.debug(`[sso] PowerShell stderr: ${stderr.substring(0, 500)}`)
-          reject(new Error(`Windows SSO failed: ${error.message}${stderr ? `\n${stderr}` : ""}`))
+          trace(
+            `powershell.process.failed elapsedMs=${Date.now() - started} killed=${!!error.killed} stderrPresent=${!!stderr} ${kerberosFailureDetails(error)}`
+          )
+          reject(
+            new Error(
+              `Windows SSO helper failed (${kerberosFailureDetails(error)}). Enable ABAP FS trace logging for diagnostic stages.`
+            )
+          )
           return
         }
-        if (stderr) log.debug(`[sso] PowerShell stderr: ${stderr.substring(0, 300)}`)
-        log.debug(`[sso] PowerShell raw output: ${stdout.substring(0, 600)}`)
+        trace(
+          `powershell.process.finished elapsedMs=${Date.now() - started} stdoutPresent=${!!stdout.trim()} stderrPresent=${!!stderr}`
+        )
         try {
           const result = JSON.parse(stdout.trim()) as PowerShellNegotiateResult
           if (isNegotiateFailureResult(result) && result.error !== "All SSO methods failed") {
-            log.debug(`[sso] Script error: ${result.error}`)
-            reject(new Error(`Windows SSO failed: ${result.error}`))
+            const details = kerberosFailureDetails(new Error(result.error))
+            trace(`powershell.script.failed ${details}`)
+            reject(new Error(`Windows SSO helper reported an error (${details}).`))
             return
           }
           if (isNegotiateFailureResult(result) && result.error === "All SSO methods failed") {
             // Structured failure — build a descriptive error
-            const p1 = `Phase 1 (Kerberos/NTLM): HTTP ${result.phase1Status}, WWW-Authenticate: ${result.phase1Auth || "absent"}`
-            const p2 = `Phase 2 (Certificate): found ${result.certsFound || 0} certs in Windows store`
-            const tried = (result.certsTried || []).join(", ") || "none"
-            log.debug(`[sso] Both phases failed. ${p1}. ${p2}. Tried: ${tried}`)
+            const status = typeof result.phase1Status === "number" ? result.phase1Status : 0
+            const found = typeof result.certsFound === "number" ? result.certsFound : 0
+            const tried = typeof result.certsTried === "number" ? result.certsTried : 0
+            const negotiateOffered = /(?:^|,)\s*Negotiate(?:\s|,|$)/i.test(result.phase1Auth || "")
+            const p1 = `Phase 1 (Kerberos/NTLM): HTTP ${status}, Negotiate offered: ${negotiateOffered}`
+            const p2 = `Phase 2 (Certificate): found ${found}, tried ${tried}`
+            trace(
+              `powershell.authentication.failed status=${status} negotiateOffered=${negotiateOffered} certificatesFound=${found} certificatesTried=${tried}`
+            )
             reject(
               new Error(
                 `Windows SSO authentication failed.\n` +
                   `  ${p1}\n` +
                   `  ${p2}\n` +
-                  `  Certificates tried: ${tried}\n\n` +
+                  `\n` +
                   `Possible causes:\n` +
                   `  • No valid Kerberos TGT (for SPNEGO)\n` +
                   `  • SAP Secure Login Client not running or not logged in (for certificate SSO)\n` +
@@ -322,22 +359,24 @@ function runPowerShellNegotiate(
             return
           }
           if (isNegotiateFailureResult(result)) {
-            reject(new Error(`Windows SSO failed: ${result.error}`))
+            trace("powershell.authentication.failed reason=unexpected-result")
+            reject(new Error("Windows SSO returned an unexpected failure result."))
             return
           }
-          log.debug(
-            `[sso] Success via ${result.method}: HTTP ${result.status}, cookies=${(result.cookies || []).length}${result.certSubject ? `, cert=${result.certSubject}` : ""}`
+          trace(
+            `powershell.authentication.success method=${result.method === "certificate" ? "certificate" : "kerberos"} status=${typeof result.status === "number" ? result.status : 0} cookieCount=${Array.isArray(result.cookies) ? result.cookies.length : 0}`
           )
           resolve({
             method: result.method || "unknown",
             status: result.status || 0,
             cookies: result.cookies || [],
-            authHeader: result.authHeader || undefined,
-            certSubject: result.certSubject || undefined
+            authHeader: result.authHeader || undefined
           })
         } catch (e) {
-          log.debug(`[sso] Failed to parse PowerShell output: ${errorMessage(e)}`)
-          reject(new Error(`Failed to parse SSO result: ${stdout.substring(0, 200)}`))
+          trace(`powershell.result.invalid ${kerberosFailureDetails(e)}`)
+          reject(
+            new Error("Failed to parse the Windows SSO helper result; its output was redacted.")
+          )
         }
       }
     )
@@ -375,9 +414,7 @@ async function negotiateWithSap(
 
   const url = `${sapBaseUrl}/sap/bc/adt/discovery?sap-client=${encodeURIComponent(sapClient)}`
   const targetSpn = buildKerberosSpn(kerberosConfig, sapBaseUrl)
-  log.debug(
-    `[sso] Starting Windows SSO negotiation with: ${url}${targetSpn ? `, targetSpn=${targetSpn}` : ""}`
-  )
+  traceKerberos(`bootstrap.start transport=powershell spnOverride=${!!targetSpn}`)
   const result = await runPowerShellNegotiate(url, skipSsl, targetSpn)
 
   // Filter out SAP tracking cookies (sap-usercontext etc.) — these are sent on ALL
@@ -385,22 +422,18 @@ async function negotiateWithSap(
   const allCookies = result.cookies.map(cookie => sanitizeCookie(cookie))
   const sessionCookies = allCookies.filter(c => !isTrackingCookie(c.split("=")[0]))
 
-  log.debug(
-    `[sso] Cookies: total=${allCookies.length}, session=${sessionCookies.length} (${sessionCookies.map(c => c.split("=")[0]).join(",")})`
-  )
+  traceKerberos(`bootstrap.cookies received=${allCookies.length} usable=${sessionCookies.length}`)
 
   if (sessionCookies.length === 0) {
     // runPowerShellNegotiate already throws on auth failure, but guard just in case
-    throw new Error(
-      `SSO handshake returned HTTP ${result.status} but no session cookies. ` +
-        `Tracking cookies were filtered. Raw cookies: ${allCookies.map(c => c.split("=")[0]).join(", ")}`
-    )
+    traceKerberos("bootstrap.failed reason=no-session-cookies")
+    throw new Error(`SSO handshake returned HTTP ${result.status} but no usable session cookies.`)
   }
 
   if (result.method === "certificate") {
-    log.debug(`[sso] Authenticated via SLC certificate: ${result.certSubject}`)
+    traceKerberos("bootstrap.success method=certificate")
   } else {
-    log.debug(`[sso] Authenticated via Kerberos/NTLM`)
+    traceKerberos("bootstrap.success method=kerberos")
   }
 
   return sessionCookies
@@ -419,13 +452,25 @@ export async function buildKerberosAuth(
   sapClient: string,
   skipSsl: boolean
 ): Promise<AuthResult> {
-  log.debug(`[sso] buildKerberosAuth starting for ${connId}`)
+  traceKerberos(
+    `auth.start platform=${process.platform} arch=${process.arch} spnOverride=${!!kerberosConfig?.spn?.trim()} hostOverride=${!!kerberosConfig?.sapHostname?.trim()} realmOverride=${!!kerberosConfig?.realm?.trim()} skipTlsValidation=${skipSsl}`
+  )
+  assertKerberosPlatformSupported()
+  if (process.platform !== "win32") {
+    await initializeClient(kerberosService(kerberosConfig, sapBaseUrl), {
+      mechOID: GSS_MECH_OID_SPNEGO
+    }).catch(error => {
+      throw new Error(`Kerberos context initialization failed (${kerberosFailureDetails(error)}).`)
+    })
+    traceKerberos("auth.native-ready basicAuth=false")
+    return { passwordOrFetcher: "kerberos-sso" }
+  }
   const cookies = await negotiateWithSap(kerberosConfig, sapBaseUrl, sapClient, skipSsl)
   await storeKerberosCookies(connId, cookies)
 
   const headers = buildCookieHeaders(cookies)
 
-  log.debug(`[sso] buildKerberosAuth complete for ${connId}: ${cookies.length} cookies`)
+  traceKerberos(`auth.ready cookieCount=${cookies.length} basicAuth=false`)
   return {
     passwordOrFetcher: "kerberos-sso",
     ...(headers ? { headers } : {})
@@ -442,14 +487,16 @@ export async function refreshKerberosAuth(
   sapClient: string,
   skipSsl: boolean
 ): Promise<AuthResult> {
-  log.debug(`[sso] refreshKerberosAuth starting for ${connId}`)
+  traceKerberos("auth.refresh.start")
+  if (process.platform !== "win32")
+    return buildKerberosAuth(connId, kerberosConfig, sapBaseUrl, sapClient, skipSsl)
   await clearKerberosCookies(connId)
   const cookies = await negotiateWithSap(kerberosConfig, sapBaseUrl, sapClient, skipSsl)
   await storeKerberosCookies(connId, cookies)
 
   const headers = buildCookieHeaders(cookies)
 
-  log.debug(`[sso] refreshKerberosAuth complete for ${connId}: ${cookies.length} cookies`)
+  traceKerberos(`auth.refresh.finished cookieCount=${cookies.length}`)
   return {
     passwordOrFetcher: "kerberos-sso",
     ...(headers ? { headers } : {})
@@ -476,26 +523,42 @@ export function createKerberosClientOptions(
     signal?: CookieSessionOptions["signal"]
   } = {}
 ) {
-  return createCookieSessionOptions({
-    id: `kerberos:${formatKey(connId)}`,
-    loadCookies: async () => {
-      const cookies = await getKerberosCookies(connId)
-      return buildCookieHeaders(cookies)?.Cookie
+  const sessionId = ++lastSessionId
+  const trace = (message: string) => traceKerberos(`session=${sessionId} ${message}`)
+  trace("session.create transport=adt-session")
+  return createKerberosSessionOptions(
+    {
+      id: `kerberos:${formatKey(connId)}`,
+      loadCookies: async () => {
+        const cookies = await getKerberosCookies(connId)
+        return buildCookieHeaders(cookies)?.Cookie
+      },
+      acquireCookies: async ({ reason }) => {
+        if (process.platform !== "win32") {
+          trace("cookies.acquire.skipped reason=native-platform")
+          return undefined
+        }
+        trace(`cookies.acquire.start reason=${reason}`)
+        const cookies = await negotiateWithSap(kerberosConfig, sapBaseUrl, sapClient, skipSsl)
+        await storeKerberosCookies(connId, cookies)
+        return buildCookieHeaders(cookies)?.Cookie
+      },
+      signal: callbacks.signal,
+      onCookiesChanged: async cookieHeader => {
+        const cookies = cookieHeader
+          .split(";")
+          .map(cookie => cookie.trim())
+          .filter(Boolean)
+        trace(`cookies.changed count=${cookies.length}`)
+        if (cookies.length) await storeKerberosCookies(connId, cookies)
+      },
+      onStatefulSessionLost: ({ client }) => callbacks.onStatefulFailure?.(client)
     },
-    acquireCookies: async ({ reason }) => {
-      log.debug(`[sso] Acquiring kerberos cookies for ${connId} (${reason})`)
-      const cookies = await negotiateWithSap(kerberosConfig, sapBaseUrl, sapClient, skipSsl)
-      await storeKerberosCookies(connId, cookies)
-      return buildCookieHeaders(cookies)?.Cookie
-    },
-    signal: callbacks.signal,
-    onCookiesChanged: async cookieHeader => {
-      const cookies = cookieHeader
-        .split(";")
-        .map(cookie => cookie.trim())
-        .filter(Boolean)
-      if (cookies.length) await storeKerberosCookies(connId, cookies)
-    },
-    onStatefulSessionLost: ({ client }) => callbacks.onStatefulFailure?.(client)
-  })
+    sapBaseUrl,
+    () =>
+      initializeClient(kerberosService(kerberosConfig, sapBaseUrl), {
+        mechOID: GSS_MECH_OID_SPNEGO
+      }),
+    trace
+  )
 }
