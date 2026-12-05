@@ -165,6 +165,12 @@ The Connection Manager is a visual interface for adding, editing, and organizing
 | **Advanced** | ATC approver, ATC check variant, max debug threads, diff formatter |
 | **Classification** | Landscape, client type (both optional free text) |
 
+Kerberos/SPNEGO uses upstream native prebuilds bundled in the extension. Supported targets are
+Windows x64, macOS x64 and arm64, and Linux glibc 2.28 or later on x64, arm64, and s390x.
+Linux musl/Alpine, Windows arm64, FreeBSD, and other OS/architecture combinations are not
+supported. Linux and macOS prebuilds use the system GSSAPI libraries; those libraries and valid
+OS Kerberos credentials must be available on the machine.
+
 ## Classifying Systems (Landscape and Client Type)
 
 Two optional free-text fields describe what a system is for:
