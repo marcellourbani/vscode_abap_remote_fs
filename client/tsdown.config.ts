@@ -3,6 +3,7 @@ import { cpSync, copyFileSync, existsSync, mkdirSync, realpathSync, writeFileSyn
 import { basename, dirname, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
 import { createRequire } from "node:module"
+import { copyKerberosPackage } from "../scripts/copy-kerberos-package.mts"
 
 // tsdown build for the ABAP FS extension client.
 // Three ESM outputs (Oxc transform and minify in one Rust pass):
@@ -63,7 +64,7 @@ function copyFile(src: string, dest: string, optional = false) {
 
 function copyClientAssets() {
   if (existsSync(at("media"))) copyDir(at("media"), at("dist/media"))
-  copyKerberosPackage()
+  copyKerberosAssets()
   // The notifier's native executables cannot be inlined into the JavaScript bundle.
   const notifierPkg = packageDir("node-notifier")
   copyDir(resolve(notifierPkg, "vendor"), at("dist/vendor/node-notifier"))
@@ -98,16 +99,10 @@ function copyClientAssets() {
   for (const [pkg, src, filter] of sources) copyDir(src, resolve(nm, pkg), filter)
 }
 
-function copyKerberosPackage() {
-  const packageRoot = packageDir("kerberos")
-  const destination = at("dist/node_modules/kerberos")
-  copyDir(
-    packageRoot,
-    destination,
-    source => skipSidecarsAndReadme(source) && !source.endsWith("/build/Release/kerberos.node")
-  )
+function copyKerberosAssets() {
   const prebuildRoot = at(".kerberos-prebuilds")
   const sharedPrebuildRoot = at("dist/vendor/kerberos-prebuilds")
+  copyKerberosPackage(packageDir("kerberos"), at("dist/node_modules/kerberos"), sharedPrebuildRoot)
   for (const target of [
     "darwin-arm64",
     "darwin-x64",
@@ -120,10 +115,6 @@ function copyKerberosPackage() {
       resolve(prebuildRoot, target, "kerberos.node"),
       resolve(sharedPrebuildRoot, target, "kerberos.node")
     )
-  writeFileSync(
-    resolve(destination, "lib/util.js"),
-    `"use strict"\n\nfunction loadBindings() {\n  const target = process.platform + "-" + process.arch\n  const supported = new Set(["darwin-arm64", "darwin-x64", "linux-arm64", "linux-s390x", "linux-x64", "win32-x64"])\n  if (!supported.has(target)) throw new Error("Kerberos has no upstream prebuild for " + target)\n  return require(require("node:path").join(__dirname, "../../../vendor/kerberos-prebuilds", target, "kerberos.node"))\n}\n\nmodule.exports = { loadBindings }\n`
-  )
 }
 
 // `addWatchFile` keeps `--watch` honest (recopies on edits); `writeBundle` runs after the
