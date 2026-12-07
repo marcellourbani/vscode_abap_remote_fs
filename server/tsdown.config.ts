@@ -1,29 +1,20 @@
 import { defineConfig } from "tsdown"
-import { cpSync, realpathSync, writeFileSync } from "node:fs"
 import { createRequire } from "node:module"
 import { dirname, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
+import { copyKerberosPackage } from "../scripts/copy-kerberos-package.mts"
 
 const serverDir = resolve(fileURLToPath(import.meta.url), "..")
 const at = (path: string) => resolve(serverDir, path)
-const packageDir = (name: string) =>
-  dirname(createRequire(at("package.json")).resolve(`${name}/package.json`))
-const copyKerberosPackage = () => {
-  const destination = at("dist/node_modules/kerberos")
-  cpSync(realpathSync(packageDir("kerberos")), destination, {
-    recursive: true,
-    force: true,
-    dereference: true,
-    filter: source => !source.endsWith("/build/Release/kerberos.node")
-  })
-  writeFileSync(
-    resolve(destination, "lib/util.js"),
-    `"use strict"\n\nfunction loadBindings() {\n  const target = process.platform + "-" + process.arch\n  const supported = new Set(["darwin-arm64", "darwin-x64", "linux-arm64", "linux-s390x", "linux-x64", "win32-x64"])\n  if (!supported.has(target)) throw new Error("Kerberos has no upstream prebuild for " + target)\n  return require(require("node:path").join(__dirname, "../../../../../client/dist/vendor/kerberos-prebuilds", target, "kerberos.node"))\n}\n\nmodule.exports = { loadBindings }\n`
+const copyKerberosAssets = () =>
+  copyKerberosPackage(
+    dirname(createRequire(at("package.json")).resolve("kerberos/package.json")),
+    at("dist/node_modules/kerberos"),
+    at("../client/dist/vendor/kerberos-prebuilds")
   )
-}
 
 // tsdown build for the ABAP FS language server.
-//   dist/server.js  (ESM, minified w/ keep_classnames; only `vscode` external)
+//   dist/server.js  (ESM, minified w/ keep_classnames; `vscode` and `kerberos` external)
 // server/package.json is "type":"module", so server.js is ESM; vscode-languageclient
 // launches it over IPC (ESM IPC launch is validated by the activation spike).
 // Type-checking stays with `pnpm typecheck` (tsc --noEmit); tsdown/Oxc only strips types.
@@ -41,7 +32,7 @@ export default defineConfig({
   format: "esm",
   platform: "node",
   dts: false,
-  clean: true, // server/dist holds only server.js — safe to clean
+  clean: true,
   sourcemap: true,
   outExtensions: outJs,
   // Inline every dependency (vscode-languageserver, lodash, …); the server ships bundled.
@@ -52,5 +43,5 @@ export default defineConfig({
   shims: true,
   inputOptions: { external: ["vscode", "kerberos"] },
   outputOptions: { codeSplitting: false },
-  plugins: [{ name: "abapfs:copy-kerberos-package", writeBundle: copyKerberosPackage }]
+  plugins: [{ name: "abapfs:copy-kerberos-package", writeBundle: copyKerberosAssets }]
 })
