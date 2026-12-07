@@ -167,9 +167,10 @@ The Connection Manager is a visual interface for adding, editing, and organizing
 
 Kerberos/SPNEGO uses upstream native prebuilds bundled in the extension. Supported targets are
 Windows x64, macOS x64 and arm64, and Linux glibc 2.28 or later on x64, arm64, and s390x.
-Linux musl/Alpine, Windows arm64, FreeBSD, and other OS/architecture combinations are not
-supported. Linux and macOS prebuilds use the system GSSAPI libraries; those libraries and valid
-OS Kerberos credentials must be available on the machine.
+Kerberos/SPNEGO is not supported in native Windows ARM64 VS Code, on Linux musl/Alpine, or on
+other targets without a prebuild. This does not block extension activation or other login methods.
+On Windows on Arm, x64 VS Code under emulation uses the Windows x64 prebuild. Linux and macOS
+prebuilds require compatible system GSSAPI libraries and valid OS Kerberos credentials.
 
 ## Classifying Systems (Landscape and Client Type)
 
