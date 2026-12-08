@@ -74,7 +74,7 @@
     "@changesets/cli": "^2.31.0",
     "@types/node": "catalog:",
     "@vitest/coverage-v8": "5.0.0",
-    "@vscode/vsce": "^3.3.0",
+    "@vscode/vsce": "^4.1.1",
     "husky": "^9.1.7",
     "ovsx": "^0.10.1",
     "prettier": "3.9.6",
