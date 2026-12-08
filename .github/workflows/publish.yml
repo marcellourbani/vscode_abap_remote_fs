@@ -15,6 +15,7 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
+      id-token: write
     steps:
       - name: Checkout Repo
         uses: actions/checkout@v4
@@ -37,7 +38,7 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Publish to VS Code Marketplace
-        run: pnpm exec vsce publish --packagePath $(ls *.vsix) -p ${{ secrets.VSCE_PAT }}
+        run: pnpm exec vsce publish --packagePath "$(ls *.vsix)" --oidc
 
       - name: Publish to Open VSX Registry
         run: pnpm exec ovsx publish $(ls *.vsix) -p ${{ secrets.OVSX_PAT }}
