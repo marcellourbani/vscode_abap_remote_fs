@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.16.1
+
+### Patch Changes
+
+- a2b3c53: switch to OIDC for publishing to VS Code Marketplace
+
 ## 2.16.0
 
 ### Minor Changes
