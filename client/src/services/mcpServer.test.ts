@@ -100,6 +100,7 @@ describe("mcpServer", () => {
   beforeEach(() => {
     vi.clearAllMocks()
     mockContext.subscriptions = []
+    ;(vscode.workspace as any).workspaceFolders = []
     ;(vscode.workspace.getConfiguration as Mock).mockReturnValue({
       get: vi.fn(function (key: string, defaultVal: any) {
         return defaultVal
@@ -159,12 +160,37 @@ describe("mcpServer", () => {
       ;(vscode.lm as any).selectChatModels = vi.fn().mockResolvedValue([{}])
       ;(vscode.window as any).showQuickPick = vi.fn().mockResolvedValue(undefined)
       mockContext.globalState.get.mockReturnValue(false)
+      ;(vscode.workspace.getConfiguration as Mock).mockReturnValue({
+        get: vi.fn(),
+        update: vi.fn(() => new Promise<void>(() => {}))
+      })
 
       const status = await startMcpServerCommand(mockContext)
 
       expect(status).toEqual(getMcpServerStatus())
       expect(status.isRunning).toBe(false)
       expect(status.url).toBe("")
+    })
+
+    it("starts the server without waiting for autoStart persistence", async () => {
+      ;(vscode.workspace as any).workspaceFolders = [{}]
+      mockContext.globalState.get.mockReturnValue(true)
+      const update = vi.fn(() => new Promise<void>(() => {}))
+      ;(vscode.workspace.getConfiguration as Mock).mockReturnValue({
+        get: vi.fn((_key: string, defaultValue: unknown) => defaultValue),
+        update
+      })
+
+      try {
+        const status = await startMcpServerCommand(mockContext)
+
+        expect(update).toHaveBeenCalledWith("autoStart", true, vscode.ConfigurationTarget.Workspace)
+        expect(status.isRunning).toBe(true)
+      } finally {
+        mockContext.subscriptions.forEach((subscription: { dispose: () => void }) =>
+          subscription.dispose()
+        )
+      }
     })
   })
 })
