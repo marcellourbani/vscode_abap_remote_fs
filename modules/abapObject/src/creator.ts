@@ -10,6 +10,7 @@ import { AbapInclude } from "./objectTypes/AbapInclude"
 import { AbapInterface } from "./objectTypes/AbapInterface"
 import { AbapFunction } from "./objectTypes/AbapFunction"
 import { AbapFunctionGroup } from "./objectTypes/AbapFunctionGroup"
+import { AbapPackage } from "./objectTypes/AbapPackage"
 import { AbapProgram } from "./objectTypes/AbapProgram"
 import { AbapSimple } from "./objectTypes/AbapSimple"
 import { AbapXml } from "./objectTypes/AbapXml"
@@ -24,6 +25,7 @@ const classMap: Record<string, AbapObjectConstructor> = {
   AbapInterface,
   AbapFunction,
   AbapFunctionGroup,
+  AbapPackage,
   AbapProgram,
   AbapSimple,
   AbapXml
