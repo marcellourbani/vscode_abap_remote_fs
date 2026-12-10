@@ -85,6 +85,17 @@ function getMcpSettings(): { autoStart: boolean; port: number; apiKey: string } 
   }
 }
 
+function persistAutoStart(enabled: boolean): void {
+  const config = vscode.workspace.getConfiguration("abapfs.mcpServer")
+  void config
+    .update("autoStart", enabled, vscode.ConfigurationTarget.Workspace)
+    .then(undefined, error => {
+      log(
+        `MCP server autoStart setting update failed: ${error instanceof Error ? error.message : String(error)}`
+      )
+    })
+}
+
 /**
  * Validate the API key from the request Authorization header.
  * Returns true if authentication passes, false otherwise.
@@ -468,8 +479,7 @@ export async function startMcpServerCommand(
 
       if (!selection || selection.value === "disable") {
         await context.globalState.update(MCP_COPILOT_DISMISSED_KEY, true)
-        const config = vscode.workspace.getConfiguration("abapfs.mcpServer")
-        await config.update("autoStart", false, vscode.ConfigurationTarget.Workspace)
+        persistAutoStart(false)
         log("🔌 MCP Server disabled by user — Copilot provides native tool access")
         return getMcpServerStatus()
       }
@@ -480,8 +490,7 @@ export async function startMcpServerCommand(
 
   // Persist autoStart so MCP starts automatically on next VS Code launch
   if (vscode.workspace.workspaceFolders?.length) {
-    const mcpConfig = vscode.workspace.getConfiguration("abapfs.mcpServer")
-    await mcpConfig.update("autoStart", true, vscode.ConfigurationTarget.Workspace)
+    persistAutoStart(true)
   } else {
     window.showInformationMessage(
       "MCP Server started for this session. Open a workspace/folder and start MCP to persist this setting in that workspace across restarts."
