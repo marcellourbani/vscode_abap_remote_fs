@@ -28,14 +28,28 @@ When you type a question, Copilot picks the appropriate tool behind the scenes:
 
 ### Search & Navigation
 
-1. **abapfs_search_objects** — Search for objects by name pattern using wildcards (e.g. `Z*PRICING*`, `BAPI_USER*`)
+1. **abapfs_search_objects** — Search for objects by name pattern using wildcards (e.g. `Z*PRICING*`, `BAPI_USER*`). Copilot can also pass an optional `intent` describing what it is looking for; see [Searching by intent](#searching-by-intent)
 2. **abapfs_get_object_source** — Read active or inactive source code from any ABAP object. Use `methodName` to extract a single method (e.g. "Show me the FACTORY method from CL_SALV_TABLE")
-3. **abapfs_search_object_source** — Search for text within source code; supports regex and can list all methods in a class
+3. **abapfs_search_object_source** — Search for text within source code; supports regex and can list all methods in a class. Also takes an optional `intent`; see [Searching by intent](#searching-by-intent)
 4. **abapfs_get_object_info** — Get metadata about an object (type, line count, cache status)
 5. **abapfs_batch_get_lines** — Read active or inactive source code from multiple objects in one call
 6. **abapfs_get_object_by_uri** — Access an object directly using its ADT URI path
-7. **abapfs_find_usages** — Find all places where an object, method, or symbol is referenced
+7. **abapfs_find_usages** — Find all places where an object, method, or symbol is referenced. With `includeSnippets`, an optional `intent` can hide references whose snippets do not fit; see [Searching by intent](#searching-by-intent)
 8. **abapfs_get_connected_systems** — List the SAP system connection IDs currently active in VS Code
+
+#### Searching by intent
+
+`abapfs_search_objects` takes an optional `intent`: a one-sentence description of the operation or purpose Copilot is looking for, such as _"Find the function module that locks a user account"_. Copilot leaves it out when it already knows the object name.
+
+The search itself is unchanged: SAP's ADT service matches the name pattern. When you have turned on a [System One engine for object search](decision-models.md#use-jev-or-laya-in-copilot-tools), the matches are then scored against the intent by Jev or Laya, and only the objects that score well are returned to Copilot. Fewer results means less text in the model's context.
+
+Without an engine selected, or with no intent, the tool returns the ADT results as before. If the engine is unreachable or fails for any reason, the original ADT results are returned; a failure never fails the search. See [Use Jev or Laya in Copilot tools](decision-models.md#use-jev-or-laya-in-copilot-tools) for setup, the settings, what is sent, and how the cutoff works.
+
+`abapfs_search_object_source` and `abapfs_find_usages` take the same optional `intent`, each with its own engine and cutoff setting. They judge ABAP source, not just names: source search judges each match with its context lines, and find usages judges each reference by its source snippet, so it only applies when Copilot asks for snippets (`includeSnippets`). With Jev those lines of source are sent to TypeSafe, so both are off by default.
+
+#### Incomplete results
+
+ADT returns at most `maxResults` objects (20 by default). The tool asks for one more than that. When more objects match, the result says the list is incomplete and suggests narrowing the pattern, adding types, or raising `maxResults`. This note appears whether or not a System One engine is used.
 
 ### Object Management
 

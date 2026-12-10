@@ -1,5 +1,11 @@
 export { SystemOneService, askSystemOne } from "./systemOneService"
 export type { SystemOneServiceDependencies } from "./systemOneService"
+export { readSystemOneFeature, scoreSystemOneCandidates } from "./featureScoring"
+export type {
+  ScoreCandidatesOptions,
+  SystemOneFeature,
+  SystemOneFeatureSettings
+} from "./featureScoring"
 export { availableEngines, readEnvironment, resolveBackend } from "./backend"
 export type {
   BackendResolution,

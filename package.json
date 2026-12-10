@@ -2,7 +2,7 @@
   "name": "vscode-abap-remote-fs",
   "displayName": "ABAP remote filesystem",
   "description": "VS Code-based Agentic AI Platform for SAP ABAP Development",
-  "version": "2.16.2",
+  "version": "2.16.7",
   "publisher": "murbani",
   "publishConfig": {
     "access": "restricted",
@@ -1565,6 +1565,10 @@
               "type": "string",
               "description": "Search pattern for object names. Supports wildcards (* and ?), except unbounded Z* and Y* searches, which are rejected because the result limit makes them incomplete. Use a specific pattern such as Z*invoice* or Y*report*. Examples: 'USER', '*CUSTOMER*', 'BAPI_*', 'Z*ART*'"
             },
+            "intent": {
+              "type": "string",
+              "description": "Optional goal used only to rank results, not an ADT filter. One sentence on what the object does, e.g. 'Posts an incoming supplier invoice.' Only name, type and description are judged. Omit for exact names; if an expected object is missing, repeat without intent."
+            },
             "types": {
               "type": "array",
               "items": {
@@ -1754,6 +1758,7 @@
             "contextLines": {
               "type": "number",
               "default": 3,
+              "maximum": 10,
               "description": "Number of context lines to include before and after each match"
             },
             "connectionId": {
@@ -1771,6 +1776,10 @@
               "minimum": 1,
               "maximum": 100,
               "description": "Max objects to scan when objectName has wildcards (Z*, BAPI_*). 1 = single object, max 100 = multi-object batch. Only applies with wildcards."
+            },
+            "intent": {
+              "type": "string",
+              "description": "Optional goal used only to filter matches. One sentence on what a match must look like, with exclusions, e.g. 'SELECT statements reading MARA, including SELECT *; not declarations or comments.' Judged from the matched line and its context. Non-fitting matches are hidden; if one is missing, repeat without intent."
             }
           },
           "required": [
@@ -3766,6 +3775,10 @@
             "startIndex": {
               "type": "number",
               "description": "Result offset (0-based). Use for pagination to skip earlier results and access later ones — essential for navigating large result sets. Example: startIndex=5000 starts at position 5000."
+            },
+            "intent": {
+              "type": "string",
+              "description": "Optional goal used only to filter references; requires includeSnippets=true. One sentence on how the symbol must be used, with exclusions, e.g. 'Code that reads MARA, including SELECT *; not declarations or comments.' Judged from the matched source lines only. Non-fitting references are hidden; if one is missing, repeat without intent. Skipped above 100 references per page."
             },
             "filter": {
               "type": "object",
@@ -7171,6 +7184,83 @@
           "additionalProperties": {
             "type": "boolean"
           }
+        },
+        "abapfs.systemOne.features": {
+          "type": "object",
+          "scope": "application",
+          "default": {
+            "search": "Off",
+            "findUsages": "Off",
+            "searchSource": "Off"
+          },
+          "description": "Choose a System One engine per feature. Off makes no model requests. Object search sends the search intent and candidate names, types, and descriptions to the selected engine (hosted TypeSafe for Jev by default, or your configured Laya endpoint). Find usages and source search also send ABAP source snippets around each reference or match, so enable them only if your organization allows sending source code to that engine.",
+          "properties": {
+            "search": {
+              "type": "string",
+              "description": "Object search: rank ADT candidates when an intent is provided. Sends object names, types and descriptions.",
+              "enum": [
+                "Off",
+                "jev",
+                "laya"
+              ],
+              "default": "Off"
+            },
+            "findUsages": {
+              "type": "string",
+              "description": "Find usages: keep the references that match an intent. Sends ABAP source snippets of the references.",
+              "enum": [
+                "Off",
+                "jev",
+                "laya"
+              ],
+              "default": "Off"
+            },
+            "searchSource": {
+              "type": "string",
+              "description": "Source search: keep the matches that fit an intent. Sends ABAP source lines around each match.",
+              "enum": [
+                "Off",
+                "jev",
+                "laya"
+              ],
+              "default": "Off"
+            }
+          },
+          "additionalProperties": false
+        },
+        "abapfs.systemOne.cutoffs": {
+          "type": "object",
+          "scope": "application",
+          "default": {
+            "search": 0.5,
+            "findUsages": 0.5,
+            "searchSource": 0.5
+          },
+          "description": "Minimum score (0 to 1) a candidate needs to be kept, per System One feature. Raise it for fewer, stricter results; lower it to keep more. If no candidate reaches it, the unranked results are returned. A value outside 0 to 1 is ignored and 0.5 is used.",
+          "properties": {
+            "search": {
+              "type": "number",
+              "description": "Object search cutoff.",
+              "minimum": 0,
+              "maximum": 1,
+              "default": 0.5
+            },
+            "findUsages": {
+              "type": "number",
+              "description": "Find usages cutoff.",
+              "minimum": 0,
+              "maximum": 1,
+              "default": 0.5
+            },
+            "searchSource": {
+              "type": "number",
+              "description": "Source search cutoff.",
+              "minimum": 0,
+              "maximum": 1,
+              "default": 0.5
+            }
+          },
+          "additionalProperties": false
         },
         "abapfs.skills.enabledSkills": {
           "type": "object",

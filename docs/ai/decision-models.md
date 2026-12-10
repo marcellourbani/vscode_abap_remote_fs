@@ -8,9 +8,10 @@ ABAP FS supports two of them, and they speak the same protocol:
 - **Jev**, a hosted service from TypeSafe AI.
 - **Laya**, an open-source model you run yourself.
 
-Both are optional, and no ABAP FS workflow calls either one automatically. Each provides a
-playground where you can try it with your own text, files, and ABAP objects while
-ABAP-specific uses are being developed.
+Both are optional, and nothing calls either one unless you choose to. Each provides a
+playground where you can try it with your own text, files, and ABAP objects. You can also
+turn on [Jev or Laya for object search, find usages, and source search](#use-jev-or-laya-in-copilot-tools), which is off by
+default.
 
 ## Choose an engine
 
@@ -247,3 +248,114 @@ The playground reports a clear message when:
 
 Both engines are optional. These failures do not affect SAP connections or other ABAP FS
 features.
+
+## Use Jev or Laya in Copilot tools
+
+Three tools that Copilot uses can ask Jev or Laya to keep only the results that fit what
+Copilot is looking for, so Copilot reads a short list instead of every result. Each is off by
+default and is turned on separately.
+
+| Feature | Tool | What is judged |
+| --- | --- | --- |
+| `search` | `abapfs_search_objects` | Each candidate object's name, type, and description |
+| `findUsages` | `abapfs_find_usages` | The source snippet of each reference |
+| `searchSource` | `abapfs_search_object_source` | Each matched line with its surrounding lines |
+
+In each case the SAP system finds the candidates first: ADT matches the name pattern, finds the
+references, or the text search finds the matching lines. The engine then judges each candidate
+against the `intent` Copilot supplied. The sections below describe object search in detail;
+[find usages and source search](#find-usages-and-source-search) work the same way with the
+differences noted there.
+
+### Turn it on
+
+1. Set up [Jev](#set-up-jev) or [Laya](#set-up-laya) and restart VS Code, as described above.
+2. Open Settings and search for **System One**.
+3. Under **Abapfs › System One: Features**, set `search`, `findUsages`, or `searchSource` to `jev`
+   or `laya`. `Off` makes no model requests.
+4. Optionally change the matching row under **Abapfs › System One: Cutoffs**.
+
+```json
+{
+  "abapfs.systemOne.features": { "search": "jev", "findUsages": "jev", "searchSource": "Off" },
+  "abapfs.systemOne.cutoffs": { "search": 0.5, "findUsages": 0.5, "searchSource": 0.5 }
+}
+```
+
+Both settings are tables with one row per feature. Selecting an engine that is not configured
+does not break the tool; it simply returns its normal results.
+
+### When it runs
+
+The engine is called only when all of these are true:
+
+- An engine is selected for the feature.
+- Copilot passed a non-blank `intent`. Copilot leaves it blank when it already knows what it
+  wants.
+- For object search, the search is not an exact name lookup. A pattern without wildcards that
+  matches an object by name returns that object directly.
+- For find usages, Copilot also asked for snippets (`includeSnippets`). Without snippets there
+  is nothing for the engine to judge, so `intent` is ignored.
+
+### What is sent
+
+For object search, the System One model receives the intent, the requested object types, and
+for each candidate its **name, type, and description**. It does not receive ABAP source code,
+package names, URIs, or your connection details.
+
+!!! warning "Find usages and source search send ABAP source"
+    For these two features each question carries a few lines of ABAP source (the snippet or the
+    matched line with its context), along with the object name and type and the intent. With
+    Jev that source leaves your network and goes to TypeSafe. Use Laya, or leave these features
+    off, if your organization does not allow that.
+
+!!! warning "Jev sends this to TypeSafe"
+    With Jev, the intent and candidate descriptions leave your network, as they do from the
+    playground. Use Laya if that is not allowed. Your own object names and descriptions
+    count as private data.
+
+### How results are chosen
+
+Candidates go to the engine in batches, one yes-or-no question per candidate: up to 20 per
+batch for object search and up to 10 for the other two, whose questions carry more text. Each
+answer is a probability. The tool then:
+
+- Keeps candidates that score at or above the cutoff, best first for objects and references.
+- Tells Copilot how many were hidden and that a call without `intent` shows them.
+- Returns the original results, with a note, when no candidate reaches the cutoff.
+
+The cutoff is the row for the feature in `abapfs.systemOne.cutoffs`, a number from 0 to 1 that
+defaults to `0.5`.
+
+| Cutoff | Effect |
+| --- | --- |
+| Lower (e.g. `0.3`) | Keeps more candidates, so fewer correct results are hidden. |
+| `0.5` (default) | Balanced. Keeps borderline matches. |
+| Higher (e.g. `0.7`) | Shorter lists, which helps when many similar results exist (for example a family of near-identical function modules). |
+
+For object search the engine sees only names and descriptions, so it cannot tell what an
+object does. A generic or missing description lowers the score, and two objects with the same
+description score alike. Treat the result as a list of leads to inspect, not a verified answer.
+
+### Find usages and source search
+
+- **Find usages** judges each reference by the source snippet around it. Only the page being
+  returned (`startIndex` plus `maxResults`) is judged, so paging works as before. References
+  for which no snippet could be retrieved are kept and listed after the judged ones. A page of
+  more than 100 references is not judged.
+- **Source search** judges each match, including matches in enhancements, by the matched line
+  and its context lines. An object whose matches are all hidden is left out, and the counts
+  reflect what is shown. More than 100 matches are not judged.
+
+### If the engine fails
+
+The tool never fails because of the engine. If it is not configured, cannot be reached, times
+out (the whole ranking has 2 minutes), is rate-limited, returns an unusable answer, or the
+request is cancelled, the original results are returned unchanged.
+
+### See what it did
+
+Set the **ABAP FS** output channel to **Debug** (the gear icon in the Output panel, **Set
+Log Level**). Each engine call logs a line before and after it, and one line listing every
+candidate's score. The timestamps show how long each call took, which is typically a few
+hundred milliseconds for object search and longer for the other two.
