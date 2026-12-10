@@ -18,6 +18,7 @@ export interface ObjectTypeConfig {
     | "AbapInterface"
     | "AbapFunction"
     | "AbapFunctionGroup"
+    | "AbapPackage"
     | "AbapProgram"
     | "AbapSimple"
     | "AbapXml"
@@ -131,7 +132,8 @@ const REGISTRY: ObjectTypeConfig[] = [
     type: "DEVC/K",
     label: "Package",
     gui_objects: "no",
-    filterLabel: "Packages"
+    filterLabel: "Packages",
+    creatorClass: "AbapPackage"
   },
   {
     type: "DDLS/DF",
