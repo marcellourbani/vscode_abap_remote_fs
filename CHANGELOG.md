@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.16.2
+
+### Patch Changes
+
+- 6e8cb48: Avoid blocking MCP server startup on persisting the auto-start setting.
+
 ## 2.16.1
 
 ### Patch Changes
