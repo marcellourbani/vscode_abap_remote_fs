@@ -22,6 +22,7 @@ This document provides a comprehensive reference for all ABAP FS extension setti
 14. [Agent Chat (ACP)](#14-agent-chat-acp)
 15. [Edit Review (Keep / Undo)](#15-edit-review-keep--undo)
 16. [Experimental Activation Verification](#16-experimental-activation-verification)
+17. [System One (Jev and Laya)](#17-system-one-jev-and-laya)
 
 ---
 
@@ -666,6 +667,46 @@ See [Agent Chat](../../docs/agent-chat/index.md) for setup and usage.
 
 ---
 
+## 17. System One (Jev and Laya)
+
+Optional decision models that can filter the results of object search, find usages, and source search. Both engines are configured with environment variables, not settings; see [Decision Models: Jev and Laya](../../docs/ai/decision-models.md) for setup and [Use Jev or Laya in Copilot tools](../../docs/ai/decision-models.md#use-jev-or-laya-in-copilot-tools) for how the features work.
+
+### `abapfs.systemOne.features`
+
+| Property | Type | Default | Description |
+|----------|------|---------|-------------|
+| `search` | string | `"Off"` | Engine for object search. `Off` makes no model requests; `jev` or `laya` ranks `abapfs_search_objects` results when the tool call includes an `intent`. |
+| `findUsages` | string | `"Off"` | Engine for find usages. `jev` or `laya` hides `abapfs_find_usages` references whose source snippet does not fit the `intent`. Only applies when the call also sets `includeSnippets`. |
+| `searchSource` | string | `"Off"` | Engine for source search. `jev` or `laya` hides `abapfs_search_object_source` matches that do not fit the `intent`. |
+
+Shown as a table with one row per feature in the Settings editor.
+
+- **Scope:** application (User Settings only).
+- Object search sends the intent plus candidate names, types and descriptions. Find usages and source search also send ABAP source: the snippet of each reference or the matched line with its context lines. Jev is a hosted service run by TypeSafe AI; Laya runs where you host it.
+- Selecting an engine that is not configured, or one that fails, does not affect the tool: its normal results are returned unchanged. The whole ranking has 2 minutes.
+
+**Example:**
+```json
+{
+  "abapfs.systemOne.features": { "search": "jev", "findUsages": "Off", "searchSource": "Off" }
+}
+```
+
+### `abapfs.systemOne.cutoffs`
+
+| Property | Type | Default | Description |
+|----------|------|---------|-------------|
+| `search` | number (0 to 1) | `0.5` | Minimum score a candidate needs to be kept by object search. |
+| `findUsages` | number (0 to 1) | `0.5` | Minimum score a reference needs to be kept by find usages. |
+| `searchSource` | number (0 to 1) | `0.5` | Minimum score a match needs to be kept by source search. |
+
+Shown as a table with one row per feature in the Settings editor. Raise a value (e.g. `0.7`) for shorter lists; lower it to keep more. If nothing reaches the cutoff, the original results are returned. A value outside 0 to 1 is ignored and `0.5` is used.
+
+- **Scope:** application (User Settings only).
+- Only applies while the same feature in `abapfs.systemOne.features` is `jev` or `laya`.
+
+---
+
 ## Troubleshooting
 
 | Issue | Setting to Check | Solution |
@@ -681,6 +722,7 @@ See [Agent Chat](../../docs/agent-chat/index.md) for setup and usage.
 | MCP client or agent cannot edit with `replace_string_in_abap_object` | `abapfs.mcpServer.exposeEditTool` | Must be `true`; start a new MCP session after changing it. |
 | No Keep / Undo after AI edits | `abapfs.editReview.enabled` | Enable it. Edits through `replace_string_in_abap_object` and Agent Chat agents' file tools are tracked; edits written by MCP clients' own tools outside ABAP FS are not. |
 | Password not saved in settings | (by design) | Passwords are stored in OS credential manager, not in settings files. |
+| Object search, find usages, or source search is not filtered by Jev or Laya | `abapfs.systemOne.features`, `abapfs.systemOne.cutoffs` | The feature's row must be `jev` or `laya`, the engine's environment variables must be set before VS Code starts, and the call must include an `intent` (find usages also needs `includeSnippets`). Exact name lookups in object search are never ranked. Set the ABAP FS output channel to Debug to see each engine call and its scores. |
 
 ---
 

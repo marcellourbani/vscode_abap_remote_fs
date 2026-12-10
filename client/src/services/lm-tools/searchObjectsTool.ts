@@ -9,6 +9,8 @@ import { registerToolWithRegistry } from "./toolRegistry"
 import { funWindow as window } from "../funMessenger"
 import { getSearchService } from "../abapSearchService"
 import { abapUri } from "../../adt/conections"
+import { formatKey } from "../../config"
+import { rankObjectSearchResults } from "./rankObjectSearchResults"
 import { logTelemetry } from "../telemetry"
 import { assertToolInvocationAuthorized } from "./toolGuard"
 
@@ -56,6 +58,7 @@ export interface ISearchABAPObjectsParameters {
     | "SUSO"
   >
   maxResults?: number
+  intent?: string
 }
 
 function rejectUnboundedCustomObjectPattern(pattern: string): void {
@@ -95,20 +98,17 @@ export class SearchABAPObjectsTool implements vscode.LanguageModelTool<ISearchAB
 
   async invoke(
     options: vscode.LanguageModelToolInvocationOptions<ISearchABAPObjectsParameters>,
-    _token: vscode.CancellationToken
+    token: vscode.CancellationToken
   ): Promise<vscode.LanguageModelToolResult> {
     assertToolInvocationAuthorized(options)
-    let { pattern, types, maxResults = 20, connectionId } = options.input
+    const { pattern, types, maxResults = 20, connectionId, intent } = options.input
+    if (intent !== undefined && typeof intent !== "string")
+      throw new Error("Search intent must be text.")
     logTelemetry("tool_search_abap_objects_called", { connectionId })
     rejectUnboundedCustomObjectPattern(pattern)
 
-    // Ensure connectionId is lowercase for consistency
-    if (connectionId) {
-      connectionId = connectionId.toLowerCase()
-    }
-
     try {
-      let actualConnectionId = connectionId
+      let actualConnectionId = connectionId ? formatKey(connectionId) : undefined
 
       // If no connectionId provided, try to get from active editor
       if (!actualConnectionId) {
@@ -118,22 +118,28 @@ export class SearchABAPObjectsTool implements vscode.LanguageModelTool<ISearchAB
             "No active ABAP document and no connectionId provided. Please open an ABAP file or provide connectionId parameter."
           )
         }
-        actualConnectionId = activeEditor.document.uri.authority
+        actualConnectionId = formatKey(activeEditor.document.uri.authority)
       }
 
       const searcher = getSearchService(actualConnectionId)
 
-      // Search for objects
-      const objects = await searcher.searchObjects(pattern, types, maxResults)
+      // One extra result tells us whether more matches exist beyond maxResults
+      const found = await searcher.searchObjects(pattern, types, maxResults + 1)
 
-      if (!objects || objects.length === 0) {
+      if (!found || found.length === 0) {
         return new vscode.LanguageModelToolResult([
           new vscode.LanguageModelTextPart(`No ABAP objects found matching pattern: ${pattern}`)
         ])
       }
 
+      const hasMore = found.length > maxResults
+      const objects = found.slice(0, maxResults)
+      const ranked = await rankObjectSearchResults(objects, pattern, types, intent?.trim(), token)
+      const capNote = hasMore
+        ? `More than ${maxResults} objects match, so this list is incomplete. Narrow the pattern, add types, or raise maxResults.`
+        : undefined
       // Format results for LLM with URI paths
-      const results = objects.map(obj => ({
+      const results = ranked.objects.map(obj => ({
         name: obj.name,
         type: obj.type,
         description: obj.description || "",
@@ -142,7 +148,9 @@ export class SearchABAPObjectsTool implements vscode.LanguageModelTool<ISearchAB
       }))
 
       const resultText =
-        `Found ${results.length} ABAP objects matching "${pattern}":\n\n` +
+        `Found ${objects.length} ABAP objects matching "${pattern}":\n\n` +
+        (capNote ? `${capNote}\n\n` : "") +
+        (ranked.note ? `${ranked.note}\n\n` : "") +
         results
           .map(
             obj =>
