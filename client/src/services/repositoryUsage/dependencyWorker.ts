@@ -1,13 +1,14 @@
 import { Worker } from "worker_threads"
 import * as path from "path"
 import { abortIfNeeded } from "./query"
-import type { DependencyEdge, InventoryObject, Observation } from "./types"
+import type { DependencyEdge, InventoryObject, ManualUsageOverrides, Observation } from "./types"
 
 export interface DependencyGraphRequest {
   inventory: InventoryObject[]
   observations: Observation[]
   edges: DependencyEdge[]
   previousUsed?: string[]
+  manualOverrides?: ManualUsageOverrides
 }
 export type DependencyGraphResponse =
   { used: string[]; error?: never } | { used?: never; error: string }
@@ -52,8 +53,8 @@ export class DependencyGraphWorker {
       worker.once("exit", onExit)
       signal.addEventListener("abort", onAbort, { once: true })
       try {
-        const { inventory, observations, edges, previousUsed } = request
-        worker.postMessage({ inventory, observations, edges, previousUsed })
+        const { inventory, observations, edges, previousUsed, manualOverrides } = request
+        worker.postMessage({ inventory, observations, edges, previousUsed, manualOverrides })
       } catch (error) {
         finish(error instanceof Error ? error : new Error(String(error)), undefined, true)
       }

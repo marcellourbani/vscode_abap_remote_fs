@@ -7,7 +7,8 @@ import { connectedRoots } from "../../config"
 import { analyse } from "./analysis"
 import { UsageEngine } from "./engine"
 import { UsageStore } from "./store"
-import { INPUT_COLUMNS, readInput } from "./imports"
+import { INPUT_COLUMNS, readInput, readWorkbookMatrix } from "./imports"
+import { applyUsageInstructions } from "./manualUsage"
 import { exportRows, issueColumns, usageColumns, usageExportName, usageIssueRows } from "./exports"
 import { buildCsv, buildXlsx } from "../structuredDataExportService"
 import {
@@ -132,7 +133,9 @@ export class RepositoryUsagePanel {
 
   private async sendAnalysis(state: UsageAnalysis, withRows: boolean) {
     if (state.id !== this.selected || this.disposed) return
-    const rows = withRows ? analyse(state.inventory, state.observations, state.edges) : undefined
+    const rows = withRows
+      ? analyse(state.inventory, state.observations, state.edges, state.manualOverrides)
+      : undefined
     await this.panel.webview.postMessage({
       command: "update",
       analysis: presentation(state),
@@ -145,7 +148,9 @@ export class RepositoryUsagePanel {
     await this.runtime.ready
     const analyses = await this.runtime.store.list()
     const state = analyses.find(item => item.id === this.selected)
-    const rows = state ? analyse(state.inventory, state.observations, state.edges) : []
+    const rows = state
+      ? analyse(state.inventory, state.observations, state.edges, state.manualOverrides)
+      : []
     await this.panel.webview.postMessage({
       command: "state",
       analyses: analyses.map(item => ({ id: item.id, name: item.name })),
@@ -242,6 +247,11 @@ export class RepositoryUsagePanel {
       }
       if (command === "export" || command === "exportIssues") {
         await this.export(message)
+        return
+      }
+      if (command === "uploadUsage") {
+        await this.uploadUsage(id)
+        this.enqueue(() => this.sendState())
         return
       }
       if (command === "reset") {
@@ -385,6 +395,35 @@ export class RepositoryUsagePanel {
       )
   }
 
+  private async uploadUsage(id: string) {
+    const files = await vscode.window.showOpenDialog({
+      title: "Upload usage changes",
+      canSelectMany: false,
+      filters: { "Usage export": ["xlsx", "csv"] }
+    })
+    if (!files?.length) return
+    const { matrix } = await readWorkbookMatrix(files[0].fsPath)
+    let result: ReturnType<typeof applyUsageInstructions> | undefined
+    const state = await this.runtime.engine.edit(id, current => {
+      result = applyUsageInstructions(matrix, current)
+    })
+    const { marked, cleared, unchanged } = result!
+    const changed = marked + cleared > 0
+    const action = await vscode.window.showInformationMessage(
+      `${marked} marked as used, ${cleared} set to unclear, ${unchanged} unchanged.${changed ? " Rerun Dependencies to recalculate usage." : " No usage changes applied."}`,
+      ...(changed ? ["Run Dependencies"] : [])
+    )
+    if (action === "Run Dependencies") {
+      if (!state.dependencyConnectionId) {
+        await vscode.window.showInformationMessage(
+          "Select a dependency system, then run Dependencies."
+        )
+        return
+      }
+      await this.runtime.engine.dependencies(id)
+    }
+  }
+
   private async openGuide(stage: string) {
     const name = ["discovery", "st03n", "jobs", "dependencies"].includes(stage)
       ? stage
@@ -410,9 +449,10 @@ export class RepositoryUsagePanel {
           .filter(row => view !== "filtered" || keys.has(row.id))
           .map(row => ({ ...row }))
       : exportRows(
-          analyse(state.inventory, state.observations, state.edges)
+          analyse(state.inventory, state.observations, state.edges, state.manualOverrides)
             .filter(row => view !== "unclear" || row.status === "unclear")
-            .filter(row => view !== "filtered" || keys.has(row.key))
+            .filter(row => view !== "filtered" || keys.has(row.key)),
+          state.id
         )
     const columns = issues ? issueColumns : usageColumns
     const type = message.type === "csv" ? "csv" : "xlsx"

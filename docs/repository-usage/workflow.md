@@ -44,6 +44,10 @@ Select **Consider released jobs** and/or **Consider scheduled jobs** when you wa
 
 Choose **Process / Resume Jobs**. Both evidence stages need a connected Repository system for matching, regardless of how their input data was obtained.
 
+### Manual review decisions
+
+After Discovery, you can also export the inventory, edit **Selected** (`X` for Used or `clear` for Unclear), and choose **Upload usage changes**. Blank and informational cells leave decisions unchanged. These locally saved decisions take precedence over collected evidence. Manual Used objects can supply dependency starting points without ST03N or Jobs. See [Review and export results](results.md) for validation, precedence, and reversal rules.
+
 ## 4. Follow dependencies
 
 Choose **Dependency system**, leave the default concurrency unless you need to adjust SAP load, and select **Analyse / Resume**.
@@ -58,7 +62,9 @@ Use the **Inventory** tab to inspect Used/Unclear status and reasons. Use the **
 
 A partial stage can still contain useful completed results. Review its issues rather than assuming every input file or object failed. Resolve the cause and rerun the appropriate stage before drawing conclusions about remaining Unclear objects.
 
-See [Review and export results](results.md) for dates, filtering examples, and suggested review steps.
+You can send an XLSX/CSV export to application owners, then upload their Selected-column decisions back into the same analysis. Rerun Dependencies after actual changes; old calculation progress is invalidated, but observations and relationship caches are kept.
+
+See [Review and export results](results.md) for dates, filtering examples, spreadsheet review rules, and suggested review steps.
 
 ## Pause and continue
 
@@ -81,10 +87,10 @@ Removing a processed input file resets the evidence for its entire stage, not on
 
 | Action | Cleared | Kept |
 |---|---|---|
-| **Reset Discovery** | Inventory, usage evidence, dependency relationships, checks, and progress | Uploaded files, ready to process again |
-| **Reset ST03N** | ST03N evidence and dependency-pass progress | Inventory, job evidence, uploaded files, dependency caches and relationships |
-| **Reset Jobs** | Job evidence and dependency-pass progress | Inventory, ST03N evidence, uploaded files, dependency caches and relationships |
-| **Reset Dependencies** | Dependency lookups, their relationships, and pass progress | Inventory, ST03N/job evidence and their ownership/matching information |
+| **Reset Discovery** | Inventory, usage evidence, manual decisions, dependency relationships, checks, and progress | Uploaded files, ready to process again |
+| **Reset ST03N** | ST03N evidence and dependency-pass progress | Inventory, job evidence, manual decisions, uploaded files, dependency caches and relationships |
+| **Reset Jobs** | Job evidence and dependency-pass progress | Inventory, ST03N evidence, manual decisions, uploaded files, dependency caches and relationships |
+| **Reset Dependencies** | Dependency lookups, their relationships, and pass progress | Inventory, manual decisions, ST03N/job evidence and their ownership/matching information |
 
 Reset Discovery before changing its repository system, package scope, or source after an inventory has been established. Reset Jobs before changing its completed source between uploads and a connected system.
 

@@ -67,7 +67,14 @@ export function normalizeRows(matrix: unknown[][], kind: InputKind): Record<stri
             : String(value ?? "")
                 .trim()
                 .toUpperCase()
-        return [name, name === "JOBCOUNT" && /^\d{1,8}$/.test(text) ? text.padStart(8, "0") : text]
+        const normalized =
+          kind === "tbtco" && name === "STRTDATE" && validDate(text) ? text.replace(/-/g, "") : text
+        return [
+          name,
+          name === "JOBCOUNT" && /^\d{1,8}$/.test(normalized)
+            ? normalized.padStart(8, "0")
+            : normalized
+        ]
       })
     )
     for (const name of required)
@@ -77,15 +84,12 @@ export function normalizeRows(matrix: unknown[][], kind: InputKind): Record<stri
   return [...new Map(result.map(row => [JSON.stringify(row), row])).values()]
 }
 
-export async function readInput(
-  filePath: string,
-  kind: InputKind,
-  period: string
-): Promise<{ input: InputFile; bytes: Uint8Array }> {
+export async function readWorkbookMatrix(filePath: string) {
   const bytes = await fs.readFile(filePath)
   const workbook = new ExcelJS.Workbook()
   const extension = path.extname(filePath).toLowerCase()
-  if (extension === ".csv") await workbook.csv.readFile(filePath)
+  // Preserve identifiers and dates as text; evidence normalizes known date columns explicitly.
+  if (extension === ".csv") await workbook.csv.readFile(filePath, { map: value => value })
   else if (extension === ".xlsx")
     await workbook.xlsx.load(bytes as unknown as Parameters<typeof workbook.xlsx.load>[0])
   else throw new Error("Choose an XLSX or CSV file")
@@ -96,6 +100,15 @@ export async function readInput(
   sheets[0].eachRow({ includeEmpty: true }, row => {
     matrix.push(Array.from({ length: row.cellCount }, (_, index) => row.getCell(index + 1).value))
   })
+  return { matrix, bytes }
+}
+
+export async function readInput(
+  filePath: string,
+  kind: InputKind,
+  period: string
+): Promise<{ input: InputFile; bytes: Uint8Array }> {
+  const { matrix, bytes } = await readWorkbookMatrix(filePath)
   const id = createHash("sha256").update(kind).update(bytes).digest("hex")
   return {
     bytes,

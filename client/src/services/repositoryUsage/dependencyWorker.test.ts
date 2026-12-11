@@ -51,46 +51,52 @@ beforeEach(() => {
   mocks.workers.length = 0
 })
 describe("dependency graph worker", () => {
-  it("computes classifications in a real worker thread", async () => {
-    const root = await fs.mkdtemp(path.join(os.tmpdir(), "usage-worker-"))
-    const { Worker: NativeWorker } = createRequire(import.meta.url)(
-      "node:worker_threads"
-    ) as typeof import("worker_threads")
-    let worker: InstanceType<typeof NativeWorker> | undefined
-    try {
-      await fs.writeFile(path.join(root, "package.json"), JSON.stringify({ type: "module" }))
-      for (const name of ["analysis", "dependencyWorkerEntry"]) {
-        const source = await fs.readFile(path.join(import.meta.dirname, `${name}.ts`), "utf8")
-        const output = transpileModule(source, {
-          compilerOptions: { module: ModuleKind.ES2022, target: ScriptTarget.ES2022 }
-        }).outputText.replace('from "./analysis"', 'from "./analysis.js"')
-        await fs.writeFile(path.join(root, `${name}.js`), output)
+  it.each([false, true])(
+    "computes classifications in a real worker thread (manual decisions: %s)",
+    async manual => {
+      const root = await fs.mkdtemp(path.join(os.tmpdir(), "usage-worker-"))
+      const { Worker: NativeWorker } = createRequire(import.meta.url)(
+        "node:worker_threads"
+      ) as typeof import("worker_threads")
+      let worker: InstanceType<typeof NativeWorker> | undefined
+      try {
+        await fs.writeFile(path.join(root, "package.json"), JSON.stringify({ type: "module" }))
+        for (const name of ["analysis", "dependencyWorkerEntry"]) {
+          const source = await fs.readFile(path.join(import.meta.dirname, `${name}.ts`), "utf8")
+          const output = transpileModule(source, {
+            compilerOptions: { module: ModuleKind.ES2022, target: ScriptTarget.ES2022 }
+          }).outputText.replace('from "./analysis"', 'from "./analysis.js"')
+          await fs.writeFile(path.join(root, `${name}.js`), output)
+        }
+        worker = new NativeWorker(path.join(root, "dependencyWorkerEntry.js"))
+        const active = worker
+        const response = new Promise<unknown>((resolve, reject) => {
+          active.once("message", resolve)
+          active.once("error", reject)
+          active.once("exit", code => reject(new Error(`Worker exited (${code})`)))
+        })
+        active.postMessage({
+          ...request,
+          inventory: [
+            ...request.inventory,
+            { pgmid: "R3TR", objectType: "PROG", objectName: "C", packageName: "ZPACKAGE" }
+          ],
+          edges: [
+            ...request.edges,
+            { caller: "R3TR:PROG:B", dependency: "R3TR:PROG:C", source: "Where-used" }
+          ],
+          previousUsed: ["R3TR:PROG:A"],
+          manualOverrides: manual ? { "R3TR:PROG:A": "unclear", "R3TR:PROG:B": "used" } : undefined
+        })
+        expect(await response).toEqual({
+          used: manual ? ["R3TR:PROG:B", "R3TR:PROG:C"] : ["R3TR:PROG:A", "R3TR:PROG:B"]
+        })
+      } finally {
+        await worker?.terminate()
+        await fs.rm(root, { recursive: true, force: true })
       }
-      worker = new NativeWorker(path.join(root, "dependencyWorkerEntry.js"))
-      const active = worker
-      const response = new Promise<unknown>((resolve, reject) => {
-        active.once("message", resolve)
-        active.once("error", reject)
-        active.once("exit", code => reject(new Error(`Worker exited (${code})`)))
-      })
-      active.postMessage({
-        ...request,
-        inventory: [
-          ...request.inventory,
-          { pgmid: "R3TR", objectType: "PROG", objectName: "C", packageName: "ZPACKAGE" }
-        ],
-        edges: [
-          ...request.edges,
-          { caller: "R3TR:PROG:B", dependency: "R3TR:PROG:C", source: "Where-used" }
-        ],
-        previousUsed: ["R3TR:PROG:A"]
-      })
-      expect(await response).toEqual({ used: ["R3TR:PROG:A", "R3TR:PROG:B"] })
-    } finally {
-      await worker?.terminate()
-      await fs.rm(root, { recursive: true, force: true })
     }
-  })
+  )
   it("reuses one worker for pass reassessments and releases it at the end", async () => {
     const graph = new DependencyGraphWorker()
     const first = graph.evaluate(request, new AbortController().signal)
@@ -111,6 +117,19 @@ describe("dependency graph worker", () => {
     controller.abort()
     await rejected
     expect(mocks.workers[0].terminate).toHaveBeenCalledTimes(1)
+  })
+  it("forwards manual decisions across the worker boundary", async () => {
+    const graph = new DependencyGraphWorker()
+    const manualOverrides = { "R3TR:PROG:A": "unclear", "R3TR:PROG:B": "used" } as const
+    const pending = graph.evaluate({ ...request, manualOverrides }, new AbortController().signal)
+    expect(mocks.workers[0].postMessage).toHaveBeenCalledWith(
+      expect.objectContaining({ manualOverrides })
+    )
+    mocks.handler!({ ...request, manualOverrides })
+    expect(mocks.response).toHaveBeenCalledWith({ used: ["R3TR:PROG:B"] })
+    mocks.workers[0].emit("message", { used: ["R3TR:PROG:B"] })
+    expect(await pending).toEqual(["R3TR:PROG:B"])
+    await graph.dispose()
   })
   it("runs scoped transitive classification in the worker entry", () => {
     mocks.handler!(request)
