@@ -205,6 +205,56 @@ const deliver = (page: Page, data: unknown) =>
   )
 
 describe("repository usage webview interactions", { timeout: 20_000 }, () => {
+  it("uploads usage changes for the selected analysis and shows persistent recalculation feedback", async () => {
+    const page = await browser.newPage({ viewport: { width: 1440, height: 900 } })
+    try {
+      await fixture(page)
+      const upload = page.getByRole("button", { name: "Upload usage changes" })
+      expect(await upload.isEnabled()).toBe(true)
+      await upload.click()
+      await page.waitForFunction(() =>
+        (
+          globalThis as unknown as { hostMessages: { command: string; analysisId: string }[] }
+        ).hostMessages.some(
+          message => message.command === "uploadUsage" && message.analysisId === "example"
+        )
+      )
+      expect(await upload.isDisabled()).toBe(true)
+      await deliver(page, {
+        command: "update",
+        analysis: { ...analysis, revision: 20, dependenciesDirty: true, canDependencies: true },
+        rows: inventory,
+        replaceRows: true
+      })
+      await page.waitForFunction(
+        () => document.getElementById("usageRecalculation")?.hidden === false
+      )
+      expect(await upload.isEnabled()).toBe(true)
+      await deliver(page, {
+        command: "update",
+        analysis: {
+          ...analysis,
+          revision: 21,
+          dependenciesDirty: true,
+          canDependencies: true,
+          run: { ...analysis.run, stage: "dependencies", status: "running" }
+        }
+      })
+      await page.waitForFunction(
+        () => (document.getElementById("uploadUsage") as HTMLButtonElement).disabled
+      )
+      expect(await page.locator("#usageRecalculation").isVisible()).toBe(true)
+      await deliver(page, {
+        command: "update",
+        analysis: { ...analysis, revision: 22, dependenciesDirty: false }
+      })
+      await page.waitForFunction(
+        () => document.getElementById("usageRecalculation")?.hidden === true
+      )
+    } finally {
+      await page.close()
+    }
+  })
   it("filters and exports 300 issues and removes resolved rows", async () => {
     const width = 1440
     const page = await browser.newPage({ locale: "en-US", viewport: { width, height: 900 } })

@@ -70,7 +70,7 @@
         <label class="check"><input id="refreshDependencies" type="checkbox">Refresh dependency cache</label>
         <label class="check" title="Retry only previously failed or empty lookups. Keep other cached results and rerun dependency passes."><input id="retryFailedOrEmptyDependencies" type="checkbox">Only process failed/empty refs</label>
         <p id="relationsStatus" class="muted"></p>
-        <p id="dependencyRequirement" class="muted" role="status">Process ST03N or Jobs first. Dependencies needs at least one Used object to follow its calls; without one, checking where-used cannot mark more objects Used.</p>
+        <p id="dependencyRequirement" class="muted" role="status">Process ST03N or Jobs, or upload manually marked Used objects first. Dependencies needs at least one Used object to follow its calls; without one, checking where-used cannot mark more objects Used.</p>
         <div class="actions"><button data-run="dependencies"><span class="codicon codicon-play"></span>Analyse / Resume</button><button data-reset="dependencies" class="secondary" aria-label="Reset Dependencies">Reset</button></div>
       </section>
       <section class="run-section" aria-live="polite">
@@ -100,7 +100,10 @@
         <label>Export<select id="exportView"><option value="all">All objects</option><option value="filtered">Filtered objects</option><option value="unclear">Unclear objects</option></select></label>
         <select id="exportType" aria-label="Export format"><option value="xlsx">XLSX</option><option value="csv">CSV</option></select>
         <button id="export" class="secondary" title="Export inventory" aria-label="Export inventory"><span class="codicon codicon-export" aria-hidden="true"></span>Export</button>
+        <button id="uploadUsage" class="secondary" aria-describedby="usageUploadHelp">Upload usage changes</button>
       </div>
+      <p id="usageUploadHelp" class="muted">Export, then edit Selected: X marks used; clear sets unclear; blank leaves unchanged. Keep Repository Key and Analysis ID intact. Manual decisions take precedence over evidence and dependencies.</p>
+      <p id="usageRecalculation" role="status" hidden>Usage decisions changed. Rerun Dependencies to recalculate usage.</p>
       <div id="inventory" class="usage-table" aria-label="Repository inventory"></div>
       </section>
       <section id="issuesResults" class="result-view" hidden>

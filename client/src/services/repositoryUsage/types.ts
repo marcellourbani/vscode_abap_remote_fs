@@ -107,6 +107,8 @@ export interface UsageRun {
   error?: string
 }
 
+export type ManualUsageOverrides = Record<string, "used" | "unclear">
+
 export interface UsageAnalysis extends JobOptions {
   schemaVersion: 1
   id: string
@@ -124,6 +126,8 @@ export interface UsageAnalysis extends JobOptions {
   inventory: InventoryObject[]
   inputs: InputFile[]
   observations: Observation[]
+  manualOverrides?: ManualUsageOverrides
+  dependenciesDirty?: boolean
   transactions: TransactionMapping[]
   functions: FunctionMapping[]
   jobPrograms: JobProgram[]

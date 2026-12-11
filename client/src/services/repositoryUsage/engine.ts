@@ -29,12 +29,13 @@ export class UsageEngine extends EventEmitter {
     try {
       let withRows = false
       const state = await this.store.update(id, current => {
-        const { inventory, observations, edges } = current
+        const { inventory, observations, edges, manualOverrides } = current
         edit(current)
         withRows =
           current.inventory !== inventory ||
           current.observations !== observations ||
-          current.edges !== edges
+          current.edges !== edges ||
+          current.manualOverrides !== manualOverrides
       })
       this.emit(withRows ? "rows" : "changed", state)
       return state
@@ -631,6 +632,7 @@ export class UsageEngine extends EventEmitter {
             for (const key of frontier) {
               if (
                 key.startsWith("R3TR:FUGR:") &&
+                state.manualOverrides?.[key] !== "used" &&
                 !state.observations.some(item => item.seeds.includes(key))
               )
                 continue
@@ -752,6 +754,9 @@ export class UsageEngine extends EventEmitter {
           if (!newlyUsed.size) break
           frontier = newlyUsed
         }
+        await this.store.update(id, current => {
+          current.dependenciesDirty = false
+        })
       })
     } finally {
       await graph.dispose()

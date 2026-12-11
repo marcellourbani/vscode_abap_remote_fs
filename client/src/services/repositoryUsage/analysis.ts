@@ -3,6 +3,7 @@ import type {
   EvidenceSource,
   FunctionMapping,
   InventoryObject,
+  ManualUsageOverrides,
   Observation,
   TransactionMapping,
   UsageRow
@@ -144,12 +145,18 @@ export function usedClosure(
   observations: Observation[],
   edges: DependencyEdge[],
   scope?: ReadonlySet<string>,
-  includeReasons = true
+  includeReasons = true,
+  overrides: ManualUsageOverrides = {}
 ) {
-  const used = new Set(observations.flatMap(item => item.seeds))
+  const allowed = (key: string) => overrides[key] !== "unclear"
+  const used = new Set([
+    ...observations.flatMap(item => item.seeds).filter(allowed),
+    ...Object.keys(overrides).filter(key => overrides[key] === "used" && (!scope || scope.has(key)))
+  ])
   const reasons = new Map<string, string[]>()
   const outgoing = new Map<string, DependencyEdge[]>()
   for (const edge of edges) {
+    if (!allowed(edge.caller) || !allowed(edge.dependency)) continue
     if (scope && (!scope.has(edge.caller) || !scope.has(edge.dependency))) continue
     const dependencies = outgoing.get(edge.caller)
     if (dependencies) dependencies.push(edge)
@@ -181,33 +188,50 @@ export function usedInventoryKeys(
   inventory: InventoryObject[],
   observations: Observation[],
   edges: DependencyEdge[],
-  previousUsed?: readonly string[]
+  previousUsed?: readonly string[],
+  overrides: ManualUsageOverrides = {}
 ) {
-  const direct = new Set(observations.flatMap(item => item.keys))
+  const allowed = (key: string) => overrides[key] !== "unclear"
+  const direct = new Set([
+    ...observations.flatMap(item => item.keys).filter(allowed),
+    ...inventory.map(inventoryKey).filter(key => overrides[key] === "used")
+  ])
   const scope = inventoryUsageScope(inventory, observations)
   if (previousUsed) {
     const callers = new Set([
-      ...previousUsed,
+      ...previousUsed.filter(allowed),
       ...direct,
-      ...observations.flatMap(item => item.seeds)
+      ...observations.flatMap(item => item.seeds).filter(allowed)
     ])
     const used = new Set(callers)
     for (const edge of edges)
-      if (scope.has(edge.caller) && scope.has(edge.dependency) && callers.has(edge.caller))
+      if (
+        allowed(edge.dependency) &&
+        scope.has(edge.caller) &&
+        scope.has(edge.dependency) &&
+        callers.has(edge.caller)
+      )
         used.add(edge.dependency)
     return inventory.map(inventoryKey).filter(key => used.has(key))
   }
-  const closure = usedClosure(observations, edges, scope, false)
+  const closure = usedClosure(observations, edges, scope, false, overrides)
   return inventory.map(inventoryKey).filter(key => direct.has(key) || closure.used.has(key))
 }
 
 export function analyse(
   inventory: InventoryObject[],
   observations: Observation[],
-  edges: DependencyEdge[]
+  edges: DependencyEdge[],
+  overrides: ManualUsageOverrides = {}
 ): UsageRow[] {
   const unique = [...new Map(observations.map(item => [item.id, item])).values()]
-  const closure = usedClosure(unique, edges, inventoryUsageScope(inventory, unique))
+  const closure = usedClosure(
+    unique,
+    edges,
+    inventoryUsageScope(inventory, unique),
+    true,
+    overrides
+  )
   const direct = new Map<string, Observation[]>()
   const ambiguous = new Map<string, Observation[]>()
   for (const item of unique) {
@@ -220,6 +244,13 @@ export function analyse(
     const matches = direct.get(key) || []
     const dates = matches.flatMap(item => (item.date ? [item.date] : [])).sort()
     const reasons = [
+      ...(overrides[key]
+        ? [
+            overrides[key] === "used"
+              ? "Manually marked as used by user"
+              : "Manually set to unclear by user"
+          ]
+        : []),
       ...matches.map(item => item.reason),
       ...(closure.reasons.get(key) || []),
       ...(ambiguous.get(key) || []).map(item => `Ambiguous: ${item.reason}`)
@@ -227,7 +258,7 @@ export function analyse(
     return {
       ...record,
       key,
-      status: matches.length || closure.used.has(key) ? "used" : "unclear",
+      status: overrides[key] || (matches.length || closure.used.has(key) ? "used" : "unclear"),
       reasons: [...new Set(reasons)],
       lastObserved: dates.at(-1),
       periods: [...new Set(matches.flatMap(item => (item.period ? [item.period] : [])))]

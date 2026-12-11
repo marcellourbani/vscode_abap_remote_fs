@@ -4,7 +4,28 @@ A program can be used without every class or function it calls appearing in ST03
 
 For example, suppose a used report calls a class, and that class calls a function module. This check can mark the class, the FM's own row, and its function group Used too. It follows the chain even if the checks finish in a different order.
 
-Finish Discovery, then process ST03N or Jobs first. Either one is enough, but it must find at least one usable usage match. Until then, **Analyse / Resume** is disabled and the screen explains why. Without a Used starting point, where-used would have nothing to follow and could not mark more objects Used.
+Finish Discovery, then process ST03N or Jobs, or upload at least one manual Used decision. Any of these can provide a usable starting point. After manual changes, recalculation is also allowed when all starting points were cleared. Until then, **Analyse / Resume** is disabled and the screen explains why. Without a Used starting point, where-used would have nothing to follow and could not mark more objects Used.
+
+## Review Usage In A Spreadsheet
+
+Export **All objects**, **Filtered objects**, or **Unclear objects** as XLSX or CSV. The first column, **Selected**, accepts:
+
+| Value | Effect on upload |
+|---|---|
+| `X` | Marks a currently Unclear object Used, with reason **Manually marked as used by user**. Already Used objects are left unchanged; no extra override is added. |
+| `clear` | Sets an object Unclear, with reason **Manually set to unclear by user**, even if usage evidence or dependencies say Used. |
+| Blank | Leaves the current decision unchanged. It does not remove a manual decision. |
+| `Already marked as used` | Exported information only. Leaves the current decision unchanged, even if the sheet is old. |
+
+Choose **Upload usage changes** beside Export. Keep **Repository Key** and **Analysis ID** intact. Upload to the same saved analysis that produced the export. Older exports without these columns must be exported again. Other columns, including Status and Reasons, are descriptive only: editing them does not change evidence.
+
+Selections ignore case and surrounding spaces. Identical duplicate instructions are applied once; conflicting duplicates, unknown keys, another analysis's rows, formulas, invalid selections, or multiple populated worksheets reject the entire upload without applying partial changes. Filtered exports change only the explicitly selected objects; omitted objects are untouched. Avoid uploading while a processing step is running.
+
+The upload summary reports changed and unchanged instructions and offers **Run Dependencies**. A reminder stays visible until dependency recalculation finishes. A normal run is recommended so newly Used objects can have their relationships checked. Original evidence and cached relationships are retained, but old dependency progress is discarded so previously derived Used objects do not remain Used just because they were Used before.
+
+Manual decisions take precedence in both directions. Manually Used objects are starting points for dependencies even without ST03N/job evidence. Manually Unclear objects cannot become Used or pass usage onward. Clearing the only Used report that refers to a data element makes that data element Unclear too, unless it has another Used caller, direct evidence, or a manual Used decision. Unclear is not proof of non-use.
+
+To reverse a manual Unclear decision, replace Selected with `X`; to reverse a manual Used decision, use `clear`. These are explicit decisions, not a return to automatic classification. Resetting/reprocessing ST03N, Jobs, or Dependencies keeps manual decisions. Resetting Discovery clears them with the inventory.
 
 ## Which System Should I Choose?
 
