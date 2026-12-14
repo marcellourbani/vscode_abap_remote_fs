@@ -33,7 +33,12 @@ beforeAll(async () => {
   context = await chrome.newContext({ locale: "en-US" })
 }, 30000)
 afterAll(async () => {
-  await chrome?.close()
+  // Edge can stall on graceful shutdown under load; Playwright kills it when the worker exits anyway.
+  const closed = (async () => {
+    await context?.close()
+    await chrome?.close()
+  })().catch(() => undefined)
+  await Promise.race([closed, new Promise(resolve => setTimeout(resolve, 10000).unref())])
 }, 30000)
 const analysis = {
   id: "example",
