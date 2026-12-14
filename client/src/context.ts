@@ -20,6 +20,7 @@ export type AbapFsContexts =
   | "abapfs:testingAgentsReady"
   | "abapfs:jevAvailable"
   | "abapfs:layaAvailable"
+  | "abapfs:classRunEnabled"
   | `abapfs:generalAgent.${string}.enabled`
   | `abapfs:skill.${string}.enabled`
 

@@ -54,6 +54,7 @@ nav:
       - Review & Export: repository-usage/results.md
   - AI Features:
       - Language Model Tools: ai/language-model-tools.md
+      - Class Run Tool: ai/class-run.md
       - Decision Models (Jev and Laya): ai/decision-models.md
       - Subagents: ai/subagents.md
       - Skills: ai/skills.md

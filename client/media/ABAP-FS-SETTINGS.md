@@ -22,6 +22,7 @@ This document provides a comprehensive reference for all ABAP FS extension setti
 14. [Agent Chat (ACP)](#14-agent-chat-acp)
 15. [Edit Review (Keep / Undo)](#15-edit-review-keep--undo)
 16. [Experimental Activation Verification](#16-experimental-activation-verification)
+17. [Class Run Tool](#17-class-run-tool)
 
 ---
 
@@ -666,6 +667,29 @@ See [Agent Chat](../../docs/agent-chat/index.md) for setup and usage.
 
 ---
 
+## 17. Class Run Tool
+
+Settings for the `abapfs_run_class` AI tool. All are User Settings only (application scope).
+
+| Setting | Type | Default | Description |
+|---------|------|---------|-------------|
+| `abapfs.classRun.enabled` | boolean | `false` | Make the tool available to AI assistants. Copilot picks up the change straight away. For MCP clients, restart VS Code after turning it on or off, then start a new session in the MCP client. |
+| `abapfs.classRun.allowedClasses` | object | `{}` | Classes allowed per connection ID, by exact name (case-insensitive). No wildcards. Systems without an entry allow no classes. Applies immediately; no restart needed. |
+| `abapfs.classRun.inlineWaitSeconds` | number | `10` | Seconds (10-3600) to wait for the class to finish before returning a run ID. Does not stop the class. Applies immediately; no restart needed. |
+
+**Example:**
+```json
+{
+  "abapfs.classRun.enabled": true,
+  "abapfs.classRun.allowedClasses": {
+    "dev100": ["ZCL_DEMO_REPORT", "ZCL_DATA_FIX"]
+  },
+  "abapfs.classRun.inlineWaitSeconds": 10
+}
+```
+
+---
+
 ## Troubleshooting
 
 | Issue | Setting to Check | Solution |
@@ -680,6 +704,7 @@ See [Agent Chat](../../docs/agent-chat/index.md) for setup and usage.
 | Agent has no ABAP FS tools | `abapfs.acp.provideMcpServer` | Enable it and start a new chat, or add the MCP server in the agent's own config. |
 | MCP client or agent cannot edit with `replace_string_in_abap_object` | `abapfs.mcpServer.exposeEditTool` | Must be `true`; start a new MCP session after changing it. |
 | No Keep / Undo after AI edits | `abapfs.editReview.enabled` | Enable it. Edits through `replace_string_in_abap_object` and Agent Chat agents' file tools are tracked; edits written by MCP clients' own tools outside ABAP FS are not. |
+| MCP client doesn't list `abapfs_run_class` | `abapfs.classRun.enabled` | Enable it, restart VS Code, then start a new session in the MCP client. |
 | Password not saved in settings | (by design) | Passwords are stored in OS credential manager, not in settings files. |
 
 ---

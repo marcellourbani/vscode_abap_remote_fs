@@ -3095,6 +3095,49 @@
         "when": "abapfs:extensionActive"
       },
       {
+        "name": "abapfs_run_class",
+        "canRequestPreApproval": true,
+        "displayName": "Run ABAP Class",
+        "modelDescription": "Run an active console class (IF_OO_ADT_CLASSRUN) and return its output. Only allowlisted classes run; production systems are blocked. action=run needs connectionId and the exact className (no wildcards). If the class is still running after the configured wait, a runId is returned: call action=status later with that runId and the same connectionId. Never start the same class again while it is running, and never retry a failed run automatically: the class may already have changed data.",
+        "canBeReferencedInPrompt": true,
+        "toolReferenceName": "abapfs_run_class",
+        "icon": "$(play)",
+        "userDescription": "Run allowlisted ABAP console classes",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "action": {
+              "type": "string",
+              "enum": [
+                "run",
+                "status"
+              ],
+              "description": "'run' starts the class, 'status' checks a run started earlier"
+            },
+            "connectionId": {
+              "type": "string",
+              "description": "SAP system connection ID (e.g., 'dev100'). For 'status', the connection the run was started on"
+            },
+            "className": {
+              "type": "string",
+              "description": "Exact name of the class to run (e.g., 'ZCL_MY_CONSOLE_APP'). Required for 'run'"
+            },
+            "runId": {
+              "type": "string",
+              "description": "Run ID returned by 'run'. Required for 'status'"
+            }
+          },
+          "required": [
+            "action",
+            "connectionId"
+          ]
+        },
+        "tags": [
+          "abap-fs"
+        ],
+        "when": "abapfs:extensionActive && !abapfs:noSapConnected && abapfs:classRunEnabled"
+      },
+      {
         "name": "abapfs_run_unit_tests",
         "canRequestPreApproval": true,
         "displayName": "Run ABAP Unit Tests",
@@ -6998,6 +7041,32 @@
             "experimental"
           ],
           "markdownDescription": "**Experimental and brittle — disabled by default.** Check saved editor source before activation, verify the resulting active state, and try to recover class methods SAP omitted from its inactive list. Recovery temporarily writes a comment to affected methods, restores their source, and activates again; it can prompt for transports or leave partial changes if interrupted. Applies to single-object activation, not Load unactivated objects or explicit batch activation."
+        },
+        "abapfs.classRun.enabled": {
+          "type": "boolean",
+          "default": false,
+          "scope": "application",
+          "markdownDescription": "Let AI assistants run ABAP console classes with the `abapfs_run_class` tool. Only classes listed in `#abapfs.classRun.allowedClasses#` can run, and never on production systems.\n\nCopilot picks up the change straight away. For MCP clients, restart VS Code after turning this on or off, then start a new session in your MCP client."
+        },
+        "abapfs.classRun.allowedClasses": {
+          "type": "object",
+          "default": {},
+          "scope": "application",
+          "additionalProperties": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "markdownDescription": "Classes AI assistants may run, per connection ID. List each class by its exact name (case-insensitive); wildcards are not supported. Systems without an entry allow no classes. Changes apply immediately; no restart needed.\n\nExample: `{ \"dev100\": [\"ZCL_DEMO_REPORT\", \"ZCL_DATA_FIX\"] }`"
+        },
+        "abapfs.classRun.inlineWaitSeconds": {
+          "type": "number",
+          "default": 10,
+          "minimum": 10,
+          "maximum": 3600,
+          "scope": "application",
+          "markdownDescription": "Seconds to wait for a class to finish before returning a run ID that the AI can check later. This does not stop the class. Changes apply immediately; no restart needed."
         },
         "abapfs.unitTests.noAutoActivate": {
           "type": "boolean",
