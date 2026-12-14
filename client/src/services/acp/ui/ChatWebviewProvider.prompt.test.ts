@@ -218,11 +218,141 @@ describe("ChatWebviewProvider: sending a prompt", () => {
 })
 
 describe("ChatWebviewProvider: pasted attachments", () => {
+  it("reopens the original attached text file after its editor closes, before and after sending", async () => {
+    const h = createChatHarness()
+    const uri = FakeUri.file("/work/example.md")
+    const editor = fakeEditor(uri, ["# Original"])
+    vscodeFake.workspace.textDocuments.push(editor.document)
+    activate(editor)
+    h.provider.attachFile(uri)
+    await vi.waitFor(() =>
+      expect(h.last("attachmentsUpdate").attachments[0].textPreview).toBe("# Original")
+    )
+    const attachment = h.last("attachmentsUpdate").attachments[0]
+    activate(undefined)
+    editor.document.isClosed = true
+    vscodeFake.workspace.onDidCloseTextDocument.fire(editor.document)
+    await h.send({ type: "openAttachment", attachment })
+    expect(vscodeFake.commands.executeCommand).toHaveBeenLastCalledWith("vscode.open", uri)
+    vscodeFake.workspace.fs.stat.mockResolvedValue({ size: 10 })
+    await h.send({
+      type: "sendPrompt",
+      text: "Read",
+      attachmentIds: [attachment.id],
+      responseIndex: 0
+    })
+    const sent = h.last("promptAttachments").attachments[0]
+    expect(sent.uri).toBe(uri.toString())
+    await h.send({ type: "openAttachment", attachment: sent })
+    expect(vscodeFake.commands.executeCommand).toHaveBeenLastCalledWith("vscode.open", uri)
+    expect(vscodeFake.workspace.fs.writeFile).not.toHaveBeenCalled()
+  })
+
+  it("loads an attached file image preview before sending", async () => {
+    const h = createChatHarness()
+    const uri = FakeUri.file("/work/image.jpg")
+    vscodeFake.workspace.fs.stat.mockResolvedValue({ size: 2 })
+    vscodeFake.workspace.fs.readFile.mockResolvedValue(Buffer.from("hi"))
+    h.provider.attachFile(uri)
+    await vi.waitFor(() =>
+      expect(h.last("attachmentsUpdate").attachments[0]).toMatchObject({
+        uri: uri.toString(),
+        preview: "data:image/jpeg;base64,aGk="
+      })
+    )
+    expect(h.sessions.sendPrompt).not.toHaveBeenCalled()
+  })
+
+  it("does not resurrect an attachment removed while its preview loads", async () => {
+    const h = createChatHarness()
+    const uri = FakeUri.file("/work/image.png")
+    vscodeFake.workspace.fs.stat.mockResolvedValue({ size: 2 })
+    let finish!: (bytes: Uint8Array) => void
+    vscodeFake.workspace.fs.readFile.mockImplementationOnce(
+      () =>
+        new Promise(resolve => {
+          finish = resolve
+        })
+    )
+    h.provider.attachFile(uri)
+    await vi.waitFor(() => expect(finish).toBeDefined())
+    await h.send({ type: "removeAttachment", id: uri.toString() })
+    finish(Buffer.from("hi"))
+    await Promise.resolve()
+    expect(h.last("attachmentsUpdate").attachments).toEqual([])
+  })
+
+  it("consumes submitted attachments before the response and preserves newly queued ones", async () => {
+    const h = createChatHarness({ image: true })
+    await h.send({ type: "pasteAttachments", files: [PNG] })
+    const id = h.last("attachmentsUpdate").attachments[0].id
+    let finish!: (value: { stopReason: "end_turn" }) => void
+    h.sessions.sendPrompt.mockImplementationOnce(
+      () =>
+        new Promise(resolve => {
+          finish = resolve
+        })
+    )
+    const turn = h.send({ type: "sendPrompt", text: "Look", attachmentIds: [id], responseIndex: 0 })
+    await vi.waitFor(() => expect(h.last("attachmentsUpdate").attachments).toEqual([]))
+    expect(h.sessions.recordPromptPresentation).toHaveBeenCalledWith("s1", 0, {
+      text: "Look",
+      attachments: [{ id, name: "a.png", preview: `data:image/png;base64,${PNG.data}` }]
+    })
+    expect(h.last("promptAttachments")).toMatchObject({
+      responseIndex: 0,
+      attachments: [{ name: "a.png", preview: `data:image/png;base64,${PNG.data}` }]
+    })
+    await h.send({ type: "pasteAttachments", files: [{ ...PNG, name: "next.png" }] })
+    finish({ stopReason: "end_turn" })
+    await turn
+    expect(h.last("attachmentsUpdate").attachments).toMatchObject([{ name: "next.png" }])
+  })
+
+  it("persists text file chips separately from the expanded agent prompt", async () => {
+    const h = createChatHarness({ embeddedContext: true })
+    const uri = FakeUri.file("/work/example.md")
+    vscodeFake.workspace.fs.stat.mockResolvedValue({ size: 7 })
+    vscodeFake.workspace.fs.readFile.mockResolvedValue(Buffer.from("# Title"))
+    h.provider.attachFile(uri)
+    await h.send({
+      type: "sendPrompt",
+      text: "Read",
+      attachmentIds: [uri.toString()],
+      responseIndex: 0
+    })
+    expect(h.sessions.recordPromptPresentation).toHaveBeenCalledWith("s1", 0, {
+      text: "Read",
+      attachments: [
+        { id: uri.toString(), name: "example.md", uri: uri.toString(), textPreview: "# Title" }
+      ]
+    })
+    expect(h.sessions.sendPrompt).toHaveBeenCalledWith("s1", "Read", [
+      expect.objectContaining({ type: "resource" })
+    ])
+  })
+
+  it("keeps attachments available when prompt preparation fails", async () => {
+    const h = createChatHarness({ image: true })
+    await h.send({ type: "pasteAttachments", files: [PNG] })
+    const file = FakeUri.file("/work/missing.txt")
+    h.provider.attachFile(file)
+    const ids = h.last("attachmentsUpdate").attachments.map((item: { id: string }) => item.id)
+    vscodeFake.workspace.fs.stat.mockRejectedValueOnce(new Error("Missing file"))
+    await h.send({ type: "sendPrompt", text: "Look", attachmentIds: ids })
+    expect(h.sessions.sendPrompt).not.toHaveBeenCalled()
+    expect(h.last("attachmentsUpdate").attachments).toHaveLength(2)
+  })
+
   it("accepts a valid pasted image and reports it as an attachment", async () => {
     const { send, posted } = createChatHarness({ image: true })
     await send({ type: "pasteAttachments", files: [PNG] })
     expect(posted("attachmentsUpdate").at(-1)!.attachments).toEqual([
-      { id: expect.stringMatching(/^pasted-/), name: "a.png" }
+      {
+        id: expect.stringMatching(/^pasted-/),
+        name: "a.png",
+        preview: `data:image/png;base64,${PNG.data}`
+      }
     ])
   })
 
@@ -377,6 +507,90 @@ describe("ChatWebviewProvider: editor and attachment tracking", () => {
     expect(posted("attachmentsUpdate").at(-1)!.currentFile).toBeNull()
   })
 
+  it("clears the ghost when the last editor closes after focus moved to chat", async () => {
+    const { last, send } = createChatHarness()
+    const editor = fakeEditor(FakeUri.file("/work/example.txt"), ["x"])
+    activate(editor)
+    activate(undefined)
+    expect(last("attachmentsUpdate").currentFile).toEqual({ name: "example.txt" })
+    // Closing a tab need not close its document (another consumer may keep it loaded).
+    vscodeFake.window.onDidChangeVisibleTextEditors.fire([])
+    expect(last("attachmentsUpdate").currentFile).toBeNull()
+    await send({ type: "attachCurrentFile" })
+    expect(last("attachmentsUpdate").attachments).toEqual([])
+  })
+
+  it.each([false, true])(
+    "does not reintroduce a closing active editor (selection=%s)",
+    async selected => {
+      const { last, send } = createChatHarness()
+      const editor = fakeEditor(
+        FakeUri.file("/work/example.txt"),
+        ["x"],
+        selected ? { start: [0, 0], end: [0, 1] } : undefined
+      )
+      activate(editor)
+      // Visible-editor changes can arrive before activeTextEditor is updated.
+      vscodeFake.window.onDidChangeVisibleTextEditors.fire([])
+      expect(last("attachmentsUpdate").currentFile).toBeNull()
+      vscodeFake.window.onDidChangeTextEditorSelection.fire({ textEditor: editor })
+      expect(last("attachmentsUpdate")).toMatchObject({ currentFile: null, selection: null })
+      activate(undefined)
+      expect(last("attachmentsUpdate").currentFile).toBeNull()
+      await send({ type: "attachCurrentFile" })
+      expect(last("attachmentsUpdate").attachments).toEqual([])
+      // Opening it again makes it eligible once more.
+      activate(editor)
+      vscodeFake.window.onDidChangeVisibleTextEditors.fire([editor])
+      expect(last("attachmentsUpdate")).toMatchObject(
+        selected
+          ? { selection: { name: "example.txt:1" } }
+          : { currentFile: { name: "example.txt" } }
+      )
+    }
+  )
+
+  it("refreshes on document closure without needing another active-editor event", () => {
+    const { last } = createChatHarness()
+    const editor = fakeEditor(FakeUri.file("/work/example.txt"), ["x"])
+    activate(editor)
+    activate(undefined)
+    editor.document.isClosed = true
+    vscodeFake.workspace.onDidCloseTextDocument.fire(editor.document)
+    expect(last("attachmentsUpdate").currentFile).toBeNull()
+  })
+
+  it("preserves the ghost when its editor remains visible and explicit attachments after closure", () => {
+    const { last, provider } = createChatHarness()
+    const editor = fakeEditor(FakeUri.file("/work/example.txt"), ["x"])
+    activate(editor)
+    activate(undefined)
+    vscodeFake.window.onDidChangeVisibleTextEditors.fire([editor])
+    expect(last("attachmentsUpdate").currentFile).toEqual({ name: "example.txt" })
+    provider.attachFile(editor.document.uri)
+    vscodeFake.window.onDidChangeVisibleTextEditors.fire([])
+    expect(last("attachmentsUpdate")).toMatchObject({
+      currentFile: null,
+      attachments: [{ id: editor.document.uri.toString(), name: "example.txt" }]
+    })
+  })
+
+  it("clears automatic selection context and disposes editor lifecycle listeners", () => {
+    const { last, provider } = createChatHarness()
+    const editor = fakeEditor(FakeUri.file("/work/example.txt"), ["x"], {
+      start: [0, 0],
+      end: [0, 1]
+    })
+    activate(editor)
+    activate(undefined)
+    expect(last("attachmentsUpdate").selection).not.toBeNull()
+    vscodeFake.window.onDidChangeVisibleTextEditors.fire([])
+    expect(last("attachmentsUpdate").selection).toBeNull()
+    provider.dispose()
+    expect(vscodeFake.window.onDidChangeVisibleTextEditors.listenerCount()).toBe(0)
+    expect(vscodeFake.workspace.onDidCloseTextDocument.listenerCount()).toBe(0)
+  })
+
   it("shows and later dismisses a non-empty selection, remembering the dismissal by range", async () => {
     const { send, posted } = createChatHarness()
     const uri = FakeUri.file("/work/zdemo.prog.abap")
@@ -399,7 +613,7 @@ describe("ChatWebviewProvider: editor and attachment tracking", () => {
     activate(fakeEditor(uri, ["x"]))
     await send({ type: "attachCurrentFile" })
     expect(posted("attachmentsUpdate").at(-1)!.attachments).toEqual([
-      { id: uri.toString(), name: "zdemo.prog.abap" }
+      { id: uri.toString(), name: "zdemo.prog.abap", uri: uri.toString() }
     ])
   })
 

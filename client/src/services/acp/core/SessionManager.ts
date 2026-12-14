@@ -26,6 +26,8 @@ import { sendEvent, sendError } from "../utils/TelemetryManager"
 import { abapWorkspaceHint, agentWorkspaceRoot } from "../fs/AbapPathMapper"
 import { getMcpServerStatus, type McpServerStatus } from "../../mcpServer"
 
+import { PromptPresentationStore, type PromptPresentation } from "./PromptPresentationStore"
+
 const MCP_SERVER_NAME = "abap-fs"
 
 /**
@@ -159,7 +161,7 @@ export class SessionManager extends EventEmitter {
    */
   private capabilities: Map<string, AgentCapabilitySummary> = new Map()
 
-  /** Sessions that already received the ABAP FS workspace hint. */
+  /** Sessions that must not receive a first-prompt hint (already hinted or restored history). */
   private hintedSessions: Set<string> = new Set()
 
   /** Set of session IDs that are currently being replayed via `session/load`. */
@@ -167,6 +169,25 @@ export class SessionManager extends EventEmitter {
 
   /** Client-side session history (optional — only used for tier-2 tree). */
   private historyStore: SessionHistoryStore | null = null
+  private promptPresentations?: PromptPresentationStore
+
+  setPromptPresentationStore(store: PromptPresentationStore): void {
+    this.promptPresentations = store
+  }
+
+  getPromptPresentations(sessionId: string): Array<PromptPresentation | null> {
+    const session = this.sessions.get(sessionId)
+    return session ? (this.promptPresentations?.get(session.agentName, sessionId) ?? []) : []
+  }
+
+  async recordPromptPresentation(
+    sessionId: string,
+    index: number,
+    prompt: PromptPresentation
+  ): Promise<void> {
+    const session = this.sessions.get(sessionId)
+    if (session) await this.promptPresentations?.record(session.agentName, sessionId, index, prompt)
+  }
 
   constructor(
     private readonly agentManager: AgentManager,
@@ -966,6 +987,7 @@ export class SessionManager extends EventEmitter {
     }
 
     const conn = await this.ensureConnected(agentName)
+    await this.promptPresentations?.load(agentName, sessionId)
     const caps = this.capabilities.get(agentName)
     if (!caps?.load) {
       throw new Error(`Agent "${agentName}" does not support session/load.`)
@@ -1052,6 +1074,8 @@ export class SessionManager extends EventEmitter {
       throw e
     }
 
+    // History is an existing conversation, even after the extension's memory was reset.
+    this.hintedSessions.add(sessionId)
     this.loadingSessionIds.delete(sessionId)
     this.emit("session-load-end", sessionId, agentName, /*ok=*/ true)
 
@@ -1070,6 +1094,7 @@ export class SessionManager extends EventEmitter {
     }
 
     const conn = await this.ensureConnected(agentName)
+    await this.promptPresentations?.load(agentName, sessionId)
     const caps = this.capabilities.get(agentName)
     if (!caps?.resume) {
       throw new Error(`Agent "${agentName}" does not support session/resume.`)
@@ -1123,6 +1148,8 @@ export class SessionManager extends EventEmitter {
       configOptions: response?.configOptions ?? null,
       availableCommands: []
     }
+    // Resuming is not session/new: never prepend new-chat context to old history.
+    this.hintedSessions.add(sessionId)
     this.sessions.set(sessionId, sessionInfo)
     this.drainPending(sessionInfo)
     this.agentSessions.set(agentName, sessionId)

@@ -3,6 +3,7 @@ import { resetVscodeFake, vscodeFake } from "../testing/vscodeFake"
 import { createChatHarness, fakeEditor, activate } from "../testing/chatViewHarness"
 import { logError } from "../utils/Logger"
 import { sendEvent } from "../utils/TelemetryManager"
+import { funWindow } from "../../funMessenger"
 
 vi.mock("vscode", async () => (await import("../testing/vscodeFake")).vscodeFake)
 // getHtmlContent() reads the real template file; serve it from disk so tests exercise the
@@ -12,6 +13,7 @@ vi.mock("node:fs", async () => {
   const templatePath = path.join(__dirname, "../../../../media/acp/chatView.html")
   return { readFileSync: vi.fn(() => actual.readFileSync(templatePath, "utf8")) }
 })
+vi.mock("../../funMessenger", () => ({ funWindow: { showInformationMessage: vi.fn() } }))
 vi.mock("../utils/Logger", () => ({ log: vi.fn(), logError: vi.fn() }))
 vi.mock("../utils/TelemetryManager", () => ({ sendEvent: vi.fn() }))
 vi.mock("../fs/AbapPathMapper", () => ({
@@ -71,7 +73,8 @@ describe("ChatWebviewProvider: ready / state", () => {
         models: null,
         configOptions: session.configOptions,
         availableCommands: session.availableCommands,
-        responseMetadata: [{ modelName: "opus" }]
+        responseMetadata: [{ modelName: "opus" }],
+        promptPresentations: []
       }
     })
     expect(last("attachmentsUpdate")).toMatchObject({ type: "attachmentsUpdate", attachments: [] })
@@ -291,5 +294,50 @@ describe("ChatWebviewProvider: session updates", () => {
     update("sub1", { sessionUpdate: "agent_message_chunk", content: { type: "text", text: "hi" } })
     const forwarded = last("sessionUpdate")
     expect(forwarded).toMatchObject({ sessionId: "sub1", isSubagent: true })
+  })
+})
+
+describe("ChatWebviewProvider: shared preferences and completion", () => {
+  beforeEach(() => {
+    resetVscodeFake()
+    vi.clearAllMocks()
+  })
+  it("sends preferences on ready and configuration changes, and disposes the listener", async () => {
+    const h = createChatHarness()
+    await h.send({ type: "ready" })
+    expect(h.last("chatSettings").settings.fontSize).toBe(13)
+    vscodeFake.settings.set("chat.fontSize", 20)
+    vscodeFake.workspace.onDidChangeConfiguration.fire({
+      affectsConfiguration: (key: string) => key === "chat"
+    })
+    expect(h.last("chatSettings").settings.fontSize).toBe(20)
+    h.provider.dispose()
+    expect(vscodeFake.workspace.onDidChangeConfiguration.listenerCount()).toBe(0)
+  })
+  it.each([
+    [true, true, false],
+    [true, false, true],
+    [false, true, true],
+    [false, false, true]
+  ])("completion window=%s visible=%s notifies=%s", async (focused, visible, notified) => {
+    const h = createChatHarness()
+    vscodeFake.window.state.focused = focused
+    h.view.visible = visible
+    await h.send({ type: "sendPrompt", text: "Hello" })
+    expect(funWindow.showInformationMessage).toHaveBeenCalledTimes(notified ? 1 : 0)
+    if (notified) {
+      expect(funWindow.showInformationMessage).toHaveBeenCalledWith(
+        "ABAP FS: Agent chat response complete."
+      )
+    }
+  })
+  it("does not notify for cancelled or failed prompts", async () => {
+    const h = createChatHarness()
+    h.view.visible = false
+    h.sessions.sendPrompt.mockResolvedValueOnce({ stopReason: "cancelled" })
+    await h.send({ type: "sendPrompt", text: "Hello" })
+    h.sessions.sendPrompt.mockRejectedValueOnce(new Error("Failed"))
+    await h.send({ type: "sendPrompt", text: "Hello" })
+    expect(funWindow.showInformationMessage).not.toHaveBeenCalled()
   })
 })

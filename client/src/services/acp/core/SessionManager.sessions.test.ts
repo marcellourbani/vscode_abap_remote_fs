@@ -1,5 +1,7 @@
 import { resetVscodeFake, vscodeFake } from "../testing/vscodeFake"
 import { authRequired, createSessionFixture } from "../testing/sessionFixture"
+import { PromptPresentationStore } from "./PromptPresentationStore"
+import { FakeUri } from "../testing/vscodeFake"
 import { abapWorkspaceHint } from "../fs/AbapPathMapper"
 
 vi.mock("vscode", async () => (await import("../testing/vscodeFake")).vscodeFake)
@@ -45,6 +47,65 @@ describe("SessionManager sessions", () => {
     resetVscodeFake()
     vi.clearAllMocks()
   })
+
+  describe.each(["loadSession", "resumeSession"] as const)(
+    "workspace context after %s",
+    restore => {
+      it("does not inject context into history after reload, but still hints a real new chat", async () => {
+        vi.mocked(abapWorkspaceHint).mockReturnValue("[ABAP FS context]")
+        // Each fixture has a fresh manager, like a VS Code window reload. No local
+        // history entry or prior in-memory hint flag is required for old sessions.
+        for (let reload = 0; reload < 2; reload++) {
+          const f = await connected({ capabilities: ALL_CAPS })
+          await f.manager[restore]("Claude", "existing-conversation")
+          await f.manager.sendPrompt("existing-conversation", "Continue")
+          await f.manager.sendPrompt("existing-conversation", "More")
+          expect(f.requests("session/prompt").map(request => request.prompt)).toEqual([
+            [{ type: "text", text: "Continue" }],
+            [{ type: "text", text: "More" }]
+          ])
+          const fresh = await f.manager.newConversation()
+          expect(fresh).not.toBeNull()
+          await f.manager.sendPrompt(fresh!.sessionId, "New topic")
+          expect(f.requests("session/prompt").at(-1).prompt).toEqual([
+            { type: "text", text: "[ABAP FS context]" },
+            { type: "text", text: "New topic" }
+          ])
+        }
+      })
+    }
+  )
+
+  it.each(["loadSession", "resumeSession"] as const)(
+    "loads prompt presentations before %s publishes session state",
+    async restore => {
+      const files = new Map<string, Uint8Array>()
+      vscodeFake.workspace.fs.readFile.mockImplementation(async uri => {
+        const bytes = files.get(uri.toString())
+        if (!bytes) throw Object.assign(new Error("Missing"), { code: "FileNotFound" })
+        return bytes
+      })
+      vscodeFake.workspace.fs.writeFile.mockImplementation(async (uri, bytes) => {
+        files.set(uri.toString(), bytes)
+      })
+      const directory = FakeUri.file("/storage/prompts") as any
+      const first = await connected({ capabilities: ALL_CAPS })
+      first.manager.setPromptPresentationStore(new PromptPresentationStore(directory))
+      const prompt = {
+        text: "Explain",
+        attachments: [{ id: "image", name: "image.png", preview: "data:image/png;base64,aGk=" }]
+      }
+      await first.manager.recordPromptPresentation(first.session.sessionId, 0, prompt)
+      const reloaded = await connected({ capabilities: ALL_CAPS })
+      reloaded.manager.setPromptPresentationStore(new PromptPresentationStore(directory))
+      const observed: unknown[] = []
+      reloaded.manager.on("active-session-changed", id =>
+        observed.push(reloaded.manager.getPromptPresentations(id))
+      )
+      await reloaded.manager[restore]("Claude", first.session.sessionId)
+      expect(observed).toEqual([[prompt]])
+    }
+  )
 
   describe("sendPrompt", () => {
     it("adds the ABAP FS workspace hint to the first prompt only", async () => {

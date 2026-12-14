@@ -1188,6 +1188,8 @@
       box-shadow: 0 2px 8px var(--vscode-widget-shadow);
     }
     .slash-popup-item.active { background: var(--vscode-quickInputList-focusBackground, var(--vscode-list-activeSelectionBackground)); color: var(--vscode-quickInputList-focusForeground, var(--vscode-list-activeSelectionForeground)); }
+/* CHAT_ATTACHMENTS_STYLES */
+/* CHAT_PREFERENCES_STYLES */
   </style>
 </head>
 <body>
@@ -1274,6 +1276,8 @@
   <script nonce="{{NONCE}}" src="{{CHAT_MARKDOWN_URI}}"></script>
   <script nonce="{{NONCE}}">
     const vscode = acquireVsCodeApi();
+/* CHAT_ATTACHMENTS_SCRIPT */
+/* CHAT_PREFERENCES_SCRIPT */
 /* MASCOT_SCRIPT_PLACEHOLDER */
     const messagesEl = document.getElementById('messages');
     // Keep bottom-following intent across composer/progress-row layout changes.
@@ -1398,7 +1402,7 @@
       if (!saved) return;
 
       chatHistory = (Array.isArray(saved.chatHistory) ? saved.chatHistory : [])
-        .filter(item => !(item.kind === 'message' && isEmptyThinkText(item.text))
+        .filter(item => !(item.kind === 'message' && isEmptyThinkText(item.text) && !item.attachments?.length)
           && !(item.kind === 'thought' && !item.text?.trim()));
       sessionState = saved.sessionState || null;
       mascotPosition = saved.mascotPosition;
@@ -1409,7 +1413,7 @@
         const item = chatHistory[i];
         switch (item.kind) {
           case 'message':
-            addMessageDOM(item.role, item.text, item.responseMeta);
+            addMessageDOM(item.role, item.text, item.responseMeta, item.attachments);
             break;
           case 'media':
             addMediaDOM(item);
@@ -1440,6 +1444,7 @@
     let activeResponseMetadata = null;
     let activeResponseIndex = null;
     let activeResponseSessionId = null;
+    let replayPromptPresentations = [];
     let replayResponseMetadata = [];
     let replayResponseIndex = 0;
     let turnUsageUpdate = null;
@@ -1585,14 +1590,13 @@
       const responseIndex = chatHistory.reduce((count, item) =>
         count + (item.kind === 'message' && item.role === 'user' ? 1 : 0), 0);
 
-      const displayText = [
-        text,
-        ...(editorSelection ? ['[Selection: ' + editorSelection.name + ']'] : []),
-        ...pendingAttachments.map(item => '[Attached: ' + item.name + ']'),
-      ]
-        .filter(Boolean)
-        .join('\n');
-      addMessage('user', displayText);
+      const submittedAttachments = pendingAttachments.slice();
+      const displayText = [text, ...(editorSelection ? ['[Selection: ' + editorSelection.name + ']'] : [])]
+        .filter(Boolean).join('\n');
+      addMessage('user', displayText, submittedAttachments);
+      pendingAttachments = [];
+      editorSelection = null;
+      renderAttachments();
       chatMascot.submit();
       promptInput.value = '';
       autoGrowInput();
@@ -1600,7 +1604,7 @@
         type: 'sendPrompt',
         text,
         responseIndex,
-        attachmentIds: pendingAttachments.map(item => item.id),
+        attachmentIds: submittedAttachments.map(item => item.id),
       });
     }
 
@@ -1651,25 +1655,7 @@
       renderEditorSelection();
       renderSuggestedFile();
       for (const attachment of pendingAttachments) {
-        const chip = document.createElement('span');
-        chip.className = 'attachment-chip';
-        chip.title = attachment.name;
-        const fileIcon = document.createElement('span');
-        fileIcon.className = 'codicon codicon-file';
-        const name = document.createElement('span');
-        name.className = 'attachment-chip-name';
-        name.textContent = attachment.name;
-        chip.appendChild(fileIcon);
-        const remove = document.createElement('button');
-        remove.className = 'attachment-chip-remove codicon codicon-close';
-        remove.type = 'button';
-        remove.title = 'Remove attachment';
-        remove.setAttribute('aria-label', 'Remove ' + attachment.name);
-        remove.addEventListener('click', () => {
-          vscode.postMessage({ type: 'removeAttachment', id: attachment.id });
-        });
-        chip.append(name, remove);
-        attachmentList.appendChild(chip);
+        attachmentList.appendChild(createAttachmentChip(attachment, true));
       }
     }
 
@@ -2226,7 +2212,7 @@
     document.addEventListener('click', () => closePickers());
 
     // --- Messages ---
-    function addMessage(role, text) {
+    function addMessage(role, text, attachments) {
       finalizeCurrentAssistantTurn();
       const responseMeta = role === 'assistant' && activeResponseMetadata
         ? { ...activeResponseMetadata }
@@ -2235,22 +2221,28 @@
         kind: 'message',
         role,
         text,
-        ...(responseMeta ? { responseMeta } : {})
+        ...(responseMeta ? { responseMeta } : {}),
+        ...(attachments && attachments.length ? { attachments } : {})
       };
       const itemIndex = chatHistory.length;
       chatHistory.push(item);
       if (responseMeta) activeResponseMessageIndexes.push(itemIndex);
       saveState();
-      return addMessageDOM(role, text, responseMeta);
+      return addMessageDOM(role, text, responseMeta, attachments);
     }
 
-    function addMessageDOM(role, text, responseMeta) {
+    function addMessageDOM(role, text, responseMeta, attachments) {
       finalizeCurrentAssistantTurn();
       hideEmpty();
       const el = document.createElement('div');
       el.className = 'message ' + role;
       if (role === 'assistant') chatMarkdown.render(el, text);
-      else el.textContent = text;
+      else {
+        if (role === 'user') renderSentAttachments(el, attachments);
+        const body = document.createElement('span');
+        body.textContent = text;
+        el.appendChild(body);
+      }
       if (role === 'assistant' && (isProcessing || responseMeta)) {
         const wrapper = document.createElement('div');
         wrapper.className = 'assistant-response';
@@ -2424,15 +2416,15 @@
       output.hidden = true;
       const toggleOutput = (event) => {
         event.stopPropagation();
-        output.hidden = !output.hidden;
-        toggle.setAttribute('aria-expanded', String(!output.hidden));
-        toggle.className = 'tc-toggle codicon ' + (output.hidden ? 'codicon-chevron-right' : 'codicon-chevron-down');
+        el.dataset.userExpanded = String(output.hidden);
+        setToolExpanded(el, output.hidden);
       };
       toggle.addEventListener('click', toggleOutput);
       titleElement.addEventListener('click', toggleOutput);
       el.append(icon, titleElement, toggle, output);
       renderToolContent(el, content, rawInput, rawOutput);
       currentToolsListEl.appendChild(el);
+      applyToolPreference(el, status);
       toolCalls[toolCallId] = el;
       scrollToBottom();
     }
@@ -2459,6 +2451,7 @@
 
       const el = toolCalls[toolCallId] || document.getElementById('tc-' + toolCallId);
       if (!el) return;
+      el.dataset.status = status;
 
       // Inline style (turn-based)
       const iconEl = el.querySelector('.tc-icon');
@@ -2488,6 +2481,7 @@
           rawOutput !== undefined ? rawOutput : historyItem && historyItem.rawOutput,
         );
       }
+      applyToolPreference(el, status);
     }
 
     function formatToolValue(value) {
@@ -2532,8 +2526,7 @@
       const rendered = sections.join('\n\n').slice(0, 24000);
       output.textContent = rendered;
       toggle.hidden = !rendered;
-      output.hidden = true;
-      toggle.setAttribute('aria-expanded', 'false');
+      applyToolPreference(el, el.dataset.status);
     }
 
     function addPlan(plan, planId) {
@@ -2985,7 +2978,7 @@
       }
       pendingThoughtText = '';
       finalizeThought();
-      currentThoughtEl.open = false;
+      applyThoughtPreference(currentThoughtEl, false);
       if (!currentThoughtText.trim() || isEmptyThinkText(currentThoughtText)) {
         currentThoughtEl.remove();
       } else {
@@ -3005,7 +2998,8 @@
     }
 
     function closeToolsGroup() {
-      if (currentToolsListEl && currentToolCount > 3) {
+      if (currentToolsListEl && chatSettings.collapseTools
+        && !(chatSettings.autoExpandFailures && currentToolsListEl.querySelector('[data-status="failed"]'))) {
         currentToolsListEl.classList.add('collapsed');
         if (currentToolsCountEl) setToolsSummary(currentToolsCountEl, currentToolCount);
       }
@@ -3027,6 +3021,7 @@
       hideEmpty();
       const el = document.createElement('details');
       el.className = 'thought-block';
+      applyThoughtPreference(el, false);
       el.innerHTML =
         '<summary>' + (durationSec > 0 ? 'Thought for ' + durationSec + 's' : 'Thought') + '</summary>' +
         '<div class="thought-content">' + escapeHtml(text) + '</div>';
@@ -3041,6 +3036,7 @@
         statusEl.title = '';
       }
       hasActiveSession = true;
+      replayPromptPresentations = Array.isArray(session.promptPresentations) ? session.promptPresentations : [];
       replayResponseMetadata = Array.isArray(session.responseMetadata) ? session.responseMetadata : [];
       sessionState = {
         sessionId: session.sessionId,
@@ -3102,6 +3098,9 @@
     window.addEventListener('message', (event) => {
       const msg = event.data;
       switch (msg.type) {
+        case 'chatSettings':
+          applyChatSettings(msg.settings);
+          break;
         case 'mascotVisibility':
           chatMascot.setEnabled(msg.enabled, msg.animate);
           break;
@@ -3123,6 +3122,20 @@
           }
           break;
 
+        case 'promptAttachments': {
+          const users = chatHistory.filter(item => item.kind === 'message' && item.role === 'user');
+          const item = users[msg.responseIndex];
+          const element = messagesEl.querySelectorAll('.message.user')[msg.responseIndex];
+          if (item && element) {
+            item.attachments = msg.attachments;
+            element.querySelector('.sent-attachments')?.remove();
+            const holder = document.createElement('div');
+            renderSentAttachments(holder, msg.attachments);
+            if (holder.firstChild) element.prepend(holder.firstChild);
+            saveState();
+          }
+          break;
+        }
         case 'attachmentsUpdate':
           pendingAttachments = Array.isArray(msg.attachments) ? msg.attachments : [];
           suggestedFile = msg.currentFile || null;
@@ -3302,8 +3315,19 @@
           // turns: finalize any pending assistant turn first, then append
           // the historical user message.
           const content = update.content;
+          finalizeCurrentAssistantTurn();
+          const previous = chatHistory[chatHistory.length - 1];
+          const continuing = previous && previous.kind === 'message' && previous.role === 'user';
+          const presentation = replayPromptPresentations[continuing ? replayResponseIndex - 1 : replayResponseIndex];
+          if (presentation) {
+            // A single saved user turn replaces all agent-expanded text/resource/image chunks.
+            if (!continuing) {
+              addMessage('user', presentation.text, presentation.attachments);
+              beginReplayedResponse();
+            }
+            break;
+          }
           if (content && content.type === 'text' && typeof content.text === 'string') {
-            finalizeCurrentAssistantTurn();
             // Coalesce consecutive user chunks into one message.
             const last = chatHistory[chatHistory.length - 1];
             if (last && last.kind === 'message' && last.role === 'user') {
@@ -3342,7 +3366,7 @@
               ensureTurn();
               currentThoughtEl = document.createElement('details');
               currentThoughtEl.className = 'thought-block streaming';
-              currentThoughtEl.open = true;
+              applyThoughtPreference(currentThoughtEl, true);
               currentThoughtEl.innerHTML =
                 '<summary><span class="thought-indicator"></span> Thinking…</summary>' +
                 '<div class="thought-content"></div>';
@@ -3354,6 +3378,7 @@
             currentThoughtText += pendingThoughtText || content.text;
             pendingThoughtText = '';
             currentThoughtTextEl.textContent = currentThoughtText;
+            if (chatSettings.thinkingStyle === 'fixedScrolling') currentThoughtTextEl.scrollTop = currentThoughtTextEl.scrollHeight;
             scrollToBottom();
           }
           break;
