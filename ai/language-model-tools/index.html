@@ -1267,6 +1267,34 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Search &amp; Navigation">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#searching-by-intent" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Searching by intent
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#incomplete-results" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Incomplete results
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
         
           <li class="md-nav__item">
@@ -3999,6 +4027,34 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Search &amp; Navigation">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#searching-by-intent" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Searching by intent
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#incomplete-results" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Incomplete results
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
         
           <li class="md-nav__item">
@@ -4178,15 +4234,22 @@
 <h2 id="available-tools">Available Tools<a class="headerlink" href="#available-tools" title="Permanent link">&para;</a></h2>
 <h3 id="search-navigation">Search &amp; Navigation<a class="headerlink" href="#search-navigation" title="Permanent link">&para;</a></h3>
 <ol>
-<li><strong>abapfs_search_objects</strong> — Search for objects by name pattern using wildcards (e.g. <code>Z*PRICING*</code>, <code>BAPI_USER*</code>)</li>
+<li><strong>abapfs_search_objects</strong> — Search for objects by name pattern using wildcards (e.g. <code>Z*PRICING*</code>, <code>BAPI_USER*</code>). Copilot can also pass an optional <code>intent</code> describing what it is looking for; see <a href="#searching-by-intent">Searching by intent</a></li>
 <li><strong>abapfs_get_object_source</strong> — Read active or inactive source code from any ABAP object. Use <code>methodName</code> to extract a single method (e.g. "Show me the FACTORY method from CL_SALV_TABLE")</li>
-<li><strong>abapfs_search_object_source</strong> — Search for text within source code; supports regex and can list all methods in a class</li>
+<li><strong>abapfs_search_object_source</strong> — Search for text within source code; supports regex and can list all methods in a class. Also takes an optional <code>intent</code>; see <a href="#searching-by-intent">Searching by intent</a></li>
 <li><strong>abapfs_get_object_info</strong> — Get metadata about an object (type, line count, cache status)</li>
 <li><strong>abapfs_batch_get_lines</strong> — Read active or inactive source code from multiple objects in one call</li>
 <li><strong>abapfs_get_object_by_uri</strong> — Access an object directly using its ADT URI path</li>
-<li><strong>abapfs_find_usages</strong> — Find all places where an object, method, or symbol is referenced</li>
+<li><strong>abapfs_find_usages</strong> — Find all places where an object, method, or symbol is referenced. With <code>includeSnippets</code>, an optional <code>intent</code> can hide references whose snippets do not fit; see <a href="#searching-by-intent">Searching by intent</a></li>
 <li><strong>abapfs_get_connected_systems</strong> — List the SAP system connection IDs currently active in VS Code</li>
 </ol>
+<h4 id="searching-by-intent">Searching by intent<a class="headerlink" href="#searching-by-intent" title="Permanent link">&para;</a></h4>
+<p><code>abapfs_search_objects</code> takes an optional <code>intent</code>: a one-sentence description of the operation or purpose Copilot is looking for, such as <em>"Find the function module that locks a user account"</em>. Copilot leaves it out when it already knows the object name.</p>
+<p>The search itself is unchanged: SAP's ADT service matches the name pattern. When you have turned on a <a href="../decision-models/#use-jev-or-laya-in-copilot-tools">System One engine for object search</a>, the matches are then scored against the intent by Jev or Laya, and only the objects that score well are returned to Copilot. Fewer results means less text in the model's context.</p>
+<p>Without an engine selected, or with no intent, the tool returns the ADT results as before. If the engine is unreachable or fails for any reason, the original ADT results are returned; a failure never fails the search. See <a href="../decision-models/#use-jev-or-laya-in-copilot-tools">Use Jev or Laya in Copilot tools</a> for setup, the settings, what is sent, and how the cutoff works.</p>
+<p><code>abapfs_search_object_source</code> and <code>abapfs_find_usages</code> take the same optional <code>intent</code>, each with its own engine and cutoff setting. They judge ABAP source, not just names: source search judges each match with its context lines, and find usages judges each reference by its source snippet, so it only applies when Copilot asks for snippets (<code>includeSnippets</code>). With Jev those lines of source are sent to TypeSafe, so both are off by default.</p>
+<h4 id="incomplete-results">Incomplete results<a class="headerlink" href="#incomplete-results" title="Permanent link">&para;</a></h4>
+<p>ADT returns at most <code>maxResults</code> objects (20 by default). The tool asks for one more than that. When more objects match, the result says the list is incomplete and suggests narrowing the pattern, adding types, or raising <code>maxResults</code>. This note appears whether or not a System One engine is used.</p>
 <h3 id="object-management">Object Management<a class="headerlink" href="#object-management" title="Permanent link">&para;</a></h3>
 <ol>
 <li><strong>abapfs_create_object</strong> — Create new ABAP objects (classes, reports, function groups, etc.). Note: transport dialogs still appear during creation.</li>
