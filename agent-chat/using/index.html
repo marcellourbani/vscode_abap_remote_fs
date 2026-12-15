@@ -3530,6 +3530,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Conversation history">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#shared-vs-code-chat-preferences" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Shared VS Code chat preferences
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -3921,6 +3938,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Conversation history">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#shared-vs-code-chat-preferences" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Shared VS Code chat preferences
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -4059,7 +4093,9 @@
 <li><strong>Current file:</strong> the file in the active editor shows as a faded chip above the prompt. Click it to attach it.</li>
 <li><strong>Selection:</strong> when you select lines in an editor, the selection is attached to your next prompt automatically, like in Copilot Chat. The chip shows the file and line range, for example <code>ZCL_DEMO.clas.abap:12-30</code>. Click <code>x</code> to drop it. After you send, it is detached, so the next prompt doesn't carry it again unless you select something new.</li>
 <li><strong>Files:</strong> use <strong>Add Context...</strong> or <strong>Attach File</strong> to add up to 10 files. Small files are sent inline when the agent supports it, otherwise as a reference to read.</li>
+<li><strong>Sent attachments:</strong> attachments leave the composer when you send and appear as chips above your sent prompt. Both before sending (in the composer) and in sent prompts, hover over or keyboard-focus an image or supported text-file chip to preview it; click its name to open it in an editor tab. The composer's separate remove button only removes the attachment. Attached raster images up to 5 MB load a preview asynchronously; unreadable or larger files remain openable without a preview. Text/code/Markdown previews show plain text (up to 80 lines / 4,000 characters, for files up to 256 KB), preferring unsaved editor content when available. File chips reopen the <strong>original file</strong>, including virtual ABAP sources, even after its editor is closed—not a temporary copy. Hover previews are snapshots, whereas clicking opens the current file contents. Supported pasted images open from an extension-created temporary copy, cleaned up when the chat provider is disposed. Pasted non-image chips currently show the name only. If sending fails, attachments are restored for retry without replacing newly queued attachments (up to the ten-file limit).</li>
 </ul>
+<p>Attachment chips and previews are saved locally with the prompt's display text so they can be restored when you reopen a conversation.</p>
 <p>Attached SAP objects are passed as paths the agent can read through ABAP FS. You can also just name the object, for example "explain ZCL_DEMO's method GET_DATA", and the agent will find it with the ABAP FS tools.</p>
 <h2 id="conversation-history">Conversation history<a class="headerlink" href="#conversation-history" title="Permanent link">&para;</a></h2>
 <p><strong>Show Chats...</strong> lists the agent's previous conversations, newest first, with a readable label (your first prompt) instead of an ID. Choose one to reopen it:</p>
@@ -4070,6 +4106,26 @@
 </ul>
 <p>History is only offered while an agent is connected, and only for that agent. Conversations without any prompt are hidden.</p>
 <p><strong>New Chat</strong> starts a new conversation with the connected agent. The old one stays in history.</p>
+<p>When replaying a conversation, Agent Chat uses locally saved prompt text and attachment chips, including image and text-file previews. Expanded file contents sent internally to the agent stay out of the displayed prompt. If no local display snapshot is available, the prompt is displayed as supplied by the agent.</p>
+<p>Prompt display snapshots are stored in the extension's workspace storage (or extension storage when no workspace is open). They are not synced through VS Code settings.</p>
+<p>The <code>[ABAP FS context]</code> workspace guidance is added to the first prompt of a new conversation only. Reopening history through <strong>load</strong> or <strong>resume</strong>, including after reloading VS Code and reconnecting, does not add that guidance again.</p>
+<h3 id="shared-vs-code-chat-preferences">Shared VS Code chat preferences<a class="headerlink" href="#shared-vs-code-chat-preferences" title="Permanent link">&para;</a></h3>
+<p>Agent Chat reuses VS Code settings rather than adding separate appearance settings:</p>
+<ul>
+<li><code>chat.fontSize</code> and <code>chat.fontFamily</code> control transcript text; code keeps the editor font.</li>
+<li>Where available, <code>chat.persistentProgress</code> and <code>chat.persistentProgressVerbosity</code> control the corresponding reasoning/tool expansion behavior: <strong>verbose</strong> keeps details expanded; <strong>compact</strong> and <strong>conversation</strong> collapse completed groups. ACP keeps its own layout; it does not reproduce the native progress renderer.</li>
+<li>With persistent progress off (or on older VS Code versions), <code>chat.agent.thinkingStyle</code> controls collapsed, preview, or fixed-height streaming reasoning, and <code>chat.agent.thinking.collapsedTools</code> controls tool-group collapsing. ACP uses collapsed groups for both <code>withThinking</code> and <code>always</code>.</li>
+<li><code>chat.tools.autoExpandFailures</code> keeps failed tool details and their group expanded.</li>
+<li><code>workbench.reduceMotion</code> controls chat and mascot motion (<code>auto</code> follows the OS).</li>
+</ul>
+<p>Changes apply without reloading. Enter sends; Shift+Enter inserts a newline. Scrolling follows new content only while you are at the bottom. There are no separate ACP settings for these behaviors.</p>
+<p><code>chat.notifyWindowOnResponseReceived</code> also applies to successful ACP response completion:</p>
+<ul>
+<li><code>windowNotFocused</code> (default): notify when <strong>VS Code is unfocused or Agent Chat is hidden</strong>. Editing a file while chat remains visible does not notify.</li>
+<li><code>always</code>: notify for every completed response.</li>
+<li><code>off</code>: do not notify.</li>
+</ul>
+<p>Completion notifications use the normal ABAP FS message path: a VS Code information notification, also mirrored to an OS notification when <code>abapfs.nativeNotifications</code> is enabled and VS Code is unfocused. Native mirroring is unavailable on remote extension hosts and subject to OS permissions. Cancelled/failed turns and history replay do not trigger notifications. Notifications contain a generic completion message, not response content.</p>
 <h2 id="permissions">Permissions<a class="headerlink" href="#permissions" title="Permanent link">&para;</a></h2>
 <p>Agents ask before running tools that change things, for example a shell command. A picker appears with the agent's options, such as <em>Allow once</em>, <em>Always allow</em> and <em>Reject</em>. Pressing <code>Esc</code> cancels the request.</p>
 <p>To approve everything without asking, set <code>abapfs.acp.autoApprovePermissions</code> to <code>allowAll</code>. Only do this when you trust the agent with your SAP access and your machine.</p>
