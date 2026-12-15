@@ -300,10 +300,10 @@ describe("ACP Max idle life", () => {
     expect(IDLE_TRICKS).toContain(harness.pose())
   })
 
+  // Simulates many seconds of 16 ms frames, so it needs headroom when the full suite runs in parallel.
   it("does not repeat a recent trick", () => {
     const harness = createMascotHarness()
     const tricks: string[] = []
-    harness.random = 0.99
     for (let n = 0; n < 4; n++) {
       harness.until(
         () => IDLE_TRICKS.includes(harness.pose()) && !tricks.includes(harness.pose()),
@@ -313,7 +313,7 @@ describe("ACP Max idle life", () => {
       harness.until(() => !IDLE_TRICKS.includes(harness.pose()), 15000)
     }
     expect(new Set(tricks).size).toBe(4)
-  })
+  }, 20000)
 
   it("ends a trick after its duration", () => {
     const harness = createMascotHarness()

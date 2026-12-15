@@ -594,6 +594,22 @@ See [Repository Comparison](../../docs/repository-comparison/index.md) for the c
 
 Experimental chat panel for external coding agents (Claude Code, Codex, Gemini CLI, GitHub Copilot CLI and other Agent Client Protocol agents). The agent runs as a local process; ABAP FS serves its file reads and writes from SAP and can hand it the ABAP FS tools.
 
+### Shared VS Code preferences
+
+Agent Chat reads these existing settings; it does not register or modify them:
+
+| Setting | Agent Chat behavior |
+|---------|---------------------|
+| `chat.fontSize`, `chat.fontFamily` | Transcript font; code retains the editor font. |
+| `chat.persistentProgress`, `chat.persistentProgressVerbosity` | When available and enabled: verbose expands reasoning/tool details; compact/conversation collapse completed groups. ACP retains its own layout. |
+| `chat.agent.thinkingStyle` | Legacy fallback when persistent progress is off: collapsed, collapsed preview, or fixed-height streaming reasoning. |
+| `chat.agent.thinking.collapsedTools` | Legacy fallback: `off` expands tool details; `withThinking`/`always` collapse completed groups. |
+| `chat.tools.autoExpandFailures` | Expand failed tool details and keep their group visible. |
+| `workbench.reduceMotion` | Reduce chat/mascot animation; `auto` follows the OS. |
+| `chat.notifyWindowOnResponseReceived` | `windowNotFocused` (default) notifies when VS Code is unfocused **or Agent Chat is hidden**; `always` notifies on every successful response; `off` disables completion notifications. |
+
+Settings changes apply live. Completion notifications use the normal VS Code information message, with OS mirroring only when `abapfs.nativeNotifications` is enabled and VS Code is unfocused. OS permissions apply; remote extension hosts cannot deliver native notifications. Visible chat does not need keyboard focus to suppress the default notification. Cancelled/failed turns and history replay do not notify. Enter-to-send and bottom-following retain their existing behavior without additional settings.
+
 ### `abapfs.acp.enabled`
 
 | Property | Type | Default | Description |
