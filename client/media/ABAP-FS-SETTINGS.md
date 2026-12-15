@@ -22,7 +22,8 @@ This document provides a comprehensive reference for all ABAP FS extension setti
 14. [Agent Chat (ACP)](#14-agent-chat-acp)
 15. [Edit Review (Keep / Undo)](#15-edit-review-keep--undo)
 16. [Experimental Activation Verification](#16-experimental-activation-verification)
-17. [Class Run Tool](#17-class-run-tool)
+17. [System One (Jev and Laya)](#17-system-one-jev-and-laya)
+18. [Class Run Tool](#18-class-run-tool)
 
 ---
 
@@ -595,6 +596,22 @@ See [Repository Comparison](../../docs/repository-comparison/index.md) for the c
 
 Experimental chat panel for external coding agents (Claude Code, Codex, Gemini CLI, GitHub Copilot CLI and other Agent Client Protocol agents). The agent runs as a local process; ABAP FS serves its file reads and writes from SAP and can hand it the ABAP FS tools.
 
+### Shared VS Code preferences
+
+Agent Chat reads these existing settings; it does not register or modify them:
+
+| Setting | Agent Chat behavior |
+|---------|---------------------|
+| `chat.fontSize`, `chat.fontFamily` | Transcript font; code retains the editor font. |
+| `chat.persistentProgress`, `chat.persistentProgressVerbosity` | When available and enabled: verbose expands reasoning/tool details; compact/conversation collapse completed groups. ACP retains its own layout. |
+| `chat.agent.thinkingStyle` | Legacy fallback when persistent progress is off: collapsed, collapsed preview, or fixed-height streaming reasoning. |
+| `chat.agent.thinking.collapsedTools` | Legacy fallback: `off` expands tool details; `withThinking`/`always` collapse completed groups. |
+| `chat.tools.autoExpandFailures` | Expand failed tool details and keep their group visible. |
+| `workbench.reduceMotion` | Reduce chat/mascot animation; `auto` follows the OS. |
+| `chat.notifyWindowOnResponseReceived` | `windowNotFocused` (default) notifies when VS Code is unfocused **or Agent Chat is hidden**; `always` notifies on every successful response; `off` disables completion notifications. |
+
+Settings changes apply live. Completion notifications use the normal VS Code information message, with OS mirroring only when `abapfs.nativeNotifications` is enabled and VS Code is unfocused. OS permissions apply; remote extension hosts cannot deliver native notifications. Visible chat does not need keyboard focus to suppress the default notification. Cancelled/failed turns and history replay do not notify. Enter-to-send and bottom-following retain their existing behavior without additional settings.
+
 ### `abapfs.acp.enabled`
 
 | Property | Type | Default | Description |
@@ -667,7 +684,47 @@ See [Agent Chat](../../docs/agent-chat/index.md) for setup and usage.
 
 ---
 
-## 17. Class Run Tool
+## 17. System One (Jev and Laya)
+
+Optional decision models that can filter the results of object search, find usages, and source search. Both engines are configured with environment variables, not settings; see [Decision Models: Jev and Laya](../../docs/ai/decision-models.md) for setup and [Use Jev or Laya in Copilot tools](../../docs/ai/decision-models.md#use-jev-or-laya-in-copilot-tools) for how the features work.
+
+### `abapfs.systemOne.features`
+
+| Property | Type | Default | Description |
+|----------|------|---------|-------------|
+| `search` | string | `"Off"` | Engine for object search. `Off` makes no model requests; `jev` or `laya` ranks `abapfs_search_objects` results when the tool call includes an `intent`. |
+| `findUsages` | string | `"Off"` | Engine for find usages. `jev` or `laya` hides `abapfs_find_usages` references whose source snippet does not fit the `intent`. Only applies when the call also sets `includeSnippets`. |
+| `searchSource` | string | `"Off"` | Engine for source search. `jev` or `laya` hides `abapfs_search_object_source` matches that do not fit the `intent`. |
+
+Shown as a table with one row per feature in the Settings editor.
+
+- **Scope:** application (User Settings only).
+- Object search sends the intent plus candidate names, types and descriptions. Find usages and source search also send ABAP source: the snippet of each reference or the matched line with its context lines. Jev is a hosted service run by TypeSafe AI; Laya runs where you host it.
+- Selecting an engine that is not configured, or one that fails, does not affect the tool: its normal results are returned unchanged. The whole ranking has 2 minutes.
+
+**Example:**
+```json
+{
+  "abapfs.systemOne.features": { "search": "jev", "findUsages": "Off", "searchSource": "Off" }
+}
+```
+
+### `abapfs.systemOne.cutoffs`
+
+| Property | Type | Default | Description |
+|----------|------|---------|-------------|
+| `search` | number (0 to 1) | `0.5` | Minimum score a candidate needs to be kept by object search. |
+| `findUsages` | number (0 to 1) | `0.5` | Minimum score a reference needs to be kept by find usages. |
+| `searchSource` | number (0 to 1) | `0.5` | Minimum score a match needs to be kept by source search. |
+
+Shown as a table with one row per feature in the Settings editor. Raise a value (e.g. `0.7`) for shorter lists; lower it to keep more. If nothing reaches the cutoff, the original results are returned. A value outside 0 to 1 is ignored and `0.5` is used.
+
+- **Scope:** application (User Settings only).
+- Only applies while the same feature in `abapfs.systemOne.features` is `jev` or `laya`.
+
+---
+
+## 18. Class Run Tool
 
 Settings for the `abapfs_run_class` AI tool. All are User Settings only (application scope).
 
@@ -706,6 +763,7 @@ Settings for the `abapfs_run_class` AI tool. All are User Settings only (applica
 | No Keep / Undo after AI edits | `abapfs.editReview.enabled` | Enable it. Edits through `replace_string_in_abap_object` and Agent Chat agents' file tools are tracked; edits written by MCP clients' own tools outside ABAP FS are not. |
 | MCP client doesn't list `abapfs_run_class` | `abapfs.classRun.enabled` | Enable it, restart VS Code, then start a new session in the MCP client. |
 | Password not saved in settings | (by design) | Passwords are stored in OS credential manager, not in settings files. |
+| Object search, find usages, or source search is not filtered by Jev or Laya | `abapfs.systemOne.features`, `abapfs.systemOne.cutoffs` | The feature's row must be `jev` or `laya`, the engine's environment variables must be set before VS Code starts, and the call must include an `intent` (find usages also needs `includeSnippets`). Exact name lookups in object search are never ranked. Set the ABAP FS output channel to Debug to see each engine call and its scores. |
 
 ---
 
