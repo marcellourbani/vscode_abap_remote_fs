@@ -110,6 +110,8 @@ function busy() {
   document.querySelectorAll("[data-open-analysis]").forEach(button => { button.disabled = pending || running })
   document.querySelectorAll("[data-delete-analysis]").forEach(button => { button.disabled = pending || running })
   byId("pause").disabled = !running || pending || pausingAnalysisId === analysis?.id
+  byId("uploadUsage").disabled = !analysis?.discoveryDone || pending || running
+  byId("usageRecalculation").hidden = analysis?.dependenciesDirty !== true
   byId("export").disabled = !analysis
   byId("exportIssues").disabled = !analysis
   document.querySelectorAll(".stage input, .stage select").forEach(element => { element.disabled = pending || running })
@@ -455,7 +457,8 @@ byId("deleteAnalysis").onclick = () => deleteAnalysis(analysis.id)
 byId("analysisSelect").onchange = () => selectAnalysis(byId("analysisSelect").value)
 byId("view").onchange = applyView
 byId("clearFilters").onclick = () => { byId("view").value = "all"; table?.clearFilter(true); saveView({ view: "all", filters: [] }); updateCounts() }
-byId("export").onclick = () => send("export", { view: byId("exportView").value, type: byId("exportType").value, keys: table?.getData("active").map(row => row.key) || [] })
+byId("uploadUsage").onclick = () => start("uploadUsage")
+byId("export").onclick = () => send("export", { analysisId: analysis.id, view: byId("exportView").value, type: byId("exportType").value, keys: table?.getData("active").map(row => row.key) || [] })
 byId("clearIssueFilters").onclick = () => { issueTable?.clearFilter(true); saveView({ issueFilters: [] }) }
 byId("exportIssues").onclick = async () => { await issueTableReady; send("exportIssues", { analysisId: analysis.id, view: byId("issueExportView").value, type: byId("issueExportType").value, keys: issueTable?.getData("active").map(row => row.id) || [] }) }
 function jobModeChanged() {

@@ -152,6 +152,30 @@ describe("usage evidence spreadsheets", () => {
     expect(result.observations).toEqual([])
     expect(result.issues[0]).toContain("Missing job start date")
   })
+  it.each(["2026-12-01", "20261201"])(
+    "retains completed-job evidence from CSV date %s",
+    async date => {
+      const root = await fs.mkdtemp(path.join(os.tmpdir(), "usage-import-"))
+      try {
+        const file = path.join(root, "jobs.csv")
+        await fs.writeFile(file, `JOBNAME,JOBCOUNT,STRTDATE,STATUS\nJOB,00000012,${date},F`)
+        const { input } = await readInput(file, "tbtco", "")
+        expect(input.rows[0].STRTDATE).toBe("20261201")
+        expect(input.rows[0].JOBCOUNT).toBe("00000012")
+        const result = jobObservations(
+          input.rows,
+          [{ JOBNAME: "JOB", JOBCOUNT: "00000012", PROGNAME: "ZTEST" }],
+          [],
+          []
+        )
+        expect(result.issues).toEqual([])
+        expect(result.observations).toHaveLength(1)
+        expect(result.observations[0].date).toBe("2026-12-01")
+      } finally {
+        await fs.rm(root, { recursive: true, force: true })
+      }
+    }
+  )
   it("reads actual XLSX templates including valid empty extracts and stable checksums", async () => {
     const root = await fs.mkdtemp(path.join(os.tmpdir(), "usage-import-"))
     try {

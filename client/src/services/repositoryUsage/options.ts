@@ -10,10 +10,14 @@ const jobStatusesChanged = (state: UsageAnalysis, options: Record<string, unknow
 const usageDone = (state: UsageAnalysis, stage: "st03n" | "jobs") =>
   ["complete", "partial"].includes(state.stages?.[stage]?.status || "")
 export function canRunDependencies(state: UsageAnalysis) {
-  return state.observations.some(
-    item =>
-      item.seeds.length &&
-      (item.source === "jobs" ? usageDone(state, "jobs") : usageDone(state, "st03n"))
+  return (
+    state.dependenciesDirty === true ||
+    state.inventory.some(item => state.manualOverrides?.[inventoryKey(item)] === "used") ||
+    state.observations.some(
+      item =>
+        item.seeds.length &&
+        (item.source === "jobs" ? usageDone(state, "jobs") : usageDone(state, "st03n"))
+    )
   )
 }
 
@@ -174,6 +178,8 @@ export function resetStage(state: UsageAnalysis, stage: Stage) {
   }
   if (stage === "discovery") {
     state.inventory = []
+    state.manualOverrides = undefined
+    state.dependenciesDirty = false
     state.observations = []
     state.transactions = []
     state.functions = []

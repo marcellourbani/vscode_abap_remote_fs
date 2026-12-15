@@ -8,8 +8,8 @@ Use the Inventory and Issues tabs together. Inventory shows the usage decision a
 |---|---|
 | **Object / Type / Package** | The discovered object identity and ownership scope |
 | **Function group** | The owner of an individual function module |
-| **Status** | Used or Unclear under the current evidence |
-| **Reasons** | Independent observations and relationships supporting the result, or an ambiguous match requiring review |
+| **Status** | Used or Unclear under the current evidence and any manual decision |
+| **Reasons** | Manual decisions, independent observations and relationships supporting the result, or an ambiguous match requiring review |
 | **Latest observed** | Latest available valid actual job-start date associated with the object |
 | **Observation periods** | Labels saved with uploaded workload files; not calculated execution dates |
 
@@ -49,9 +49,41 @@ Choose one export scope:
 - **Filtered objects** exports the rows currently visible under the view and column filters.
 - **Unclear objects** exports all Unclear inventory rows, regardless of current table filters.
 
-Select **XLSX** or **CSV**, choose **Export**, and select a destination. The export includes repository identity, ownership, status, reasons, observed dates, and period labels. Use CSV for a review set that exceeds Excel's worksheet limits.
+Select **XLSX** or **CSV**, choose **Export**, and select a destination. The export starts with **Selected** and includes repository identity, ownership, status, reasons, observed dates, period labels, and **Analysis ID**. Use CSV for a review set that exceeds Excel's worksheet limits.
 
 You can export while work is incomplete, but the file is a snapshot of the results available at that time, not proof the review finished successfully.
+
+## Upload usage decisions from a spreadsheet
+
+1. Export the inventory as XLSX or CSV. All, Filtered, and Unclear exports can be uploaded back.
+2. Edit only **Selected**, the first column. Keep **Repository Key** and **Analysis ID** intact.
+3. Open the same saved analysis and choose **Upload usage changes** beside Export. Pause any active processing first.
+4. Review the upload summary and choose **Run Dependencies**, or run Dependencies later with both cache checkboxes clear. Select a Dependency system first if one has not been saved.
+
+| Selected value | Effect on upload |
+|---|---|
+| `X` | Marks a currently Unclear object Used with reason **Manually marked as used by user**. Already Used objects are left unchanged, without adding a manual override. |
+| `clear` | Sets the object Unclear with reason **Manually set to unclear by user**, even if existing observations or dependencies establish usage. This also records a decision for an already Unclear object. |
+| Blank | Leaves the current decision unchanged; it does not clear a status or remove an override. |
+| `Already marked as used` | Prefilled on Used rows for information only. Leaves the current decision unchanged, even if its status has changed since export. |
+
+Selections ignore case and surrounding spaces. Omitted rows stay unchanged. Editing Status, Reasons, or other descriptive columns does not change the decision or create evidence. All `X` decisions use the current pre-upload statuses, not spreadsheet row order: if you clear a report and put `X` on its already Used dependency in the same upload, that `X` is a no-op. Rerun, then explicitly mark the now-Unclear dependency if you want an independent manual Used decision.
+
+Uploads match the full repository key, not object name alone. Files from another analysis, unknown keys, invalid selections, conflicting duplicate instructions, formulas or rich cells, and multiple populated worksheets are rejected before any decisions are applied. Repeated identical instructions are applied once. Older exports without Selected or Analysis ID must be exported again.
+
+### How manual decisions affect dependencies
+
+Manual decisions are saved separately from the original evidence and take precedence during recalculation:
+
+- **Manually Used** objects stay Used and provide starting points for dependency propagation, even without ST03N or job observations.
+- **Manually Unclear** objects stay Unclear despite observations or references from Used objects, and do not pass usage onward.
+- Other objects are reassessed from current evidence, manual Used starting points, and cached relationships. Clearing the only Used report that references a data element makes that element Unclear unless another Used caller, direct evidence, or a manual Used decision supports it. Orphan dependency cycles do not keep themselves Used.
+
+The original observations and relationship caches are retained. Actual decision changes discard the old dependency checkpoint and show a recalculation reminder, so resuming cannot restore a stale Used set. The reminder clears when dependency calculation finishes; check Issues if the run is partial.
+
+To reverse a manual Unclear decision, upload `X`; to reverse a manual Used decision, upload `clear`. Neither action returns the object to automatic classification. Resetting or reprocessing ST03N, Jobs, or Dependencies retains manual decisions. **Reset Discovery** clears them along with the inventory.
+
+A manual Unclear decision is not proof that the object is unused, and it does not delete its historical evidence or change anything in SAP.
 
 ## Investigate the Issues tab
 
