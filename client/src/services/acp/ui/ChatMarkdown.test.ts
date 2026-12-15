@@ -56,6 +56,39 @@ describe("ACP chat Markdown", () => {
     expect(el.innerHTML).toContain("<li>second</li>")
   })
 
+  it("renders safe links without falling back to plain text", () => {
+    const { renderer, element } = harness()
+    const el = element()
+    renderer.render(
+      el,
+      '## Links\n\n[**Issue**](https://example.com/issues/123 "Details") and [email](mailto:dev@example.com)'
+    )
+    expect(el.innerHTML).toContain("<h2>Links</h2>")
+    expect(el.innerHTML).toContain(
+      '<a href="https://example.com/issues/123" title="Details"><strong>Issue</strong></a>'
+    )
+    expect(el.innerHTML).toContain('<a href="mailto:dev@example.com">email</a>')
+    expect(el.classList.remove).not.toHaveBeenCalled()
+  })
+
+  it("keeps Markdown rendered when a streamed link becomes complete", () => {
+    const { renderer, element, frames } = harness()
+    const el = element()
+    renderer.schedule(el, "## Progress\n\n[Issue](https://example.com/issues/")
+    frames.shift()!()
+    expect(el.innerHTML).toContain("<h2>Progress</h2>")
+
+    const complete = "## Progress\n\n[Issue](https://example.com/issues/123)\n\n**Done**"
+    renderer.schedule(el, complete)
+    frames.shift()!()
+    expect(el.innerHTML).toContain('<a href="https://example.com/issues/123">Issue</a>')
+    expect(el.innerHTML).toContain("<strong>Done</strong>")
+
+    renderer.render(el, complete)
+    expect(el.innerHTML).toContain("<h2>Progress</h2>")
+    expect(el.classList.remove).not.toHaveBeenCalled()
+  })
+
   it("renders an open code fence and closes it as more chunks arrive", () => {
     const { renderer, element } = harness()
     const el = element()

@@ -158,7 +158,7 @@ Follow [LM Tools in AGENTS.md](AGENTS.md#lm-tools) for the required directory, c
 ### Documentation
 
 - Update relevant files in the `docs/` folder when adding or changing features
-- **Do NOT edit `DOCUMENTATION.md` directly** — it's auto-generated from the `docs/` folder by a script. Your changes will be overwritten
+- **Do NOT edit `DOCUMENTATION.md` directly or run `scripts/build_docs.py` manually** — the documentation-generation script runs automatically in the Git workflow. Edit the source pages in `docs/` and let that workflow regenerate the combined file
 - If you add a new doc page and want it included in `DOCUMENTATION.md`, add it to `docs/_order.yml`
 - If you want it in the mkdocs site navigation, add it to `mkdocs.yml` as well
 

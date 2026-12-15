@@ -13,7 +13,7 @@ describe("ACP Max markup", () => {
   it("hides the row and freezes CSS animation when paused or motion is reduced", () => {
     expect(CHAT_MASCOT_STYLES).toContain(".chat-mascot-row[hidden] { display: none; }")
     expect(CHAT_MASCOT_STYLES).toContain('.chat-mascot-row[data-paused="true"]')
-    expect(CHAT_MASCOT_STYLES).toContain("@media (prefers-reduced-motion: reduce)")
+    expect(CHAT_MASCOT_STYLES).toContain("body.acp-reduced-motion #chatMascotRow")
   })
 
   it("draws every rig part declared in the markup", () => {
@@ -26,6 +26,14 @@ describe("ACP Max markup", () => {
 })
 
 describe("ACP Max lifecycle", () => {
+  it("honors explicit VS Code motion overrides over the OS preference", () => {
+    const harness = createMascotHarness()
+    harness.pet.setReducedMotion("on")
+    expect(harness.frames.size).toBe(0)
+    harness.pet.setReducedMotion("off")
+    expect(harness.frames.size).toBe(1)
+  })
+
   it("starts visible at the saved spot with one animation frame queued", () => {
     const harness = createMascotHarness()
     expect(harness.row.hidden).toBe(false)

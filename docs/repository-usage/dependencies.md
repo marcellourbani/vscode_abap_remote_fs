@@ -2,7 +2,7 @@
 
 Dependencies extends the usage evidence by following relationships between repository objects. It answers a different question from workload collection: which additional objects are needed by code already considered Used?
 
-Finish Discovery and process ST03N or Jobs first. **Analyse / Resume** becomes available when one of those stages has completed or has partial results with at least one usable usage match.
+Finish Discovery, then process ST03N or Jobs or [upload manual Used decisions](results.md). **Analyse / Resume** becomes available with a usable usage match from a completed or partial evidence stage, a manual Used object, or pending recalculation after manual changes. Clearing all starting points does not prevent that recalculation.
 
 ## How usage spreads
 
@@ -13,6 +13,8 @@ The direction matters. A reference from object A to object B can establish B as 
 Where-used and object relations contribute relationships where supported by the selected SAP system. The analysis chooses the available capabilities; you do not have to select an API.
 
 Some dynamically constructed calls and special activation/binding mechanisms might not be represented. An empty lookup does not prove the object is unused. Listing an object in Discovery also does not guarantee that its relationships can be read on that system.
+
+Manual decisions take precedence over collected evidence and relationships. A manually Used object is a starting point; a manually Unclear object cannot become Used or propagate usage onward. After uploading changes, a fresh calculation rebuilds derived usage while retaining cached relationships. A data element used only by a cleared report becomes Unclear unless independently supported. See [Upload usage decisions](results.md) for the spreadsheet rules.
 
 ## Choose the system and load
 
@@ -30,7 +32,7 @@ Select a connected **Dependency system** with objects and code matching the revi
 
 ### Normal processing
 
-Use a normal run for the first dependency check and after adding ST03N or job evidence from the same code landscape. A newly Used object may need a relationship that has never been collected. Normal processing can obtain it without repeating successful cached lookups.
+Use a normal run for the first dependency check and after adding ST03N/job evidence or changing manual decisions in the same code landscape. A newly Used object may need a relationship that has never been collected. Normal processing can obtain it without repeating successful cached lookups.
 
 ### Selective retry
 
@@ -77,4 +79,4 @@ A successful retry removes its error row. A failed lookup does not erase indepen
 
 Resetting or reprocessing ST03N/Jobs preserves dependency caches and relationships, but clears the old pass checkpoint. A normal dependency run then reassesses the current evidence and fetches only newly needed or unsuccessful checks.
 
-**Reset** in Dependencies clears the dependency lookup cache and collected relationships while keeping Discovery and direct evidence. See [Run an analysis](workflow.md) for the full reset table, or [Review and export results](results.md) for interpreting the outcome.
+Manual decisions survive ST03N/Jobs reprocessing, dependency-cache refresh, and Dependency system changes. **Reset** in Dependencies clears the dependency lookup cache and collected relationships while keeping Discovery, direct evidence, and manual decisions. Reset Discovery clears the manual decisions with the inventory. See [Run an analysis](workflow.md) for the full reset table, or [Review and export results](results.md) for interpreting the outcome.

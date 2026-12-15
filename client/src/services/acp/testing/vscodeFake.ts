@@ -152,7 +152,9 @@ function build() {
       /** Set a user setting, e.g. set("abapfs.acp.logTraffic", true) */
       set: (key: string, value: unknown) => values.set(key, value)
     },
+    env: { remoteName: undefined as string | undefined },
     window: {
+      state: { focused: true },
       channels,
       activeTextEditor: undefined as unknown,
       createOutputChannel: vi.fn((name: string) => {
@@ -185,13 +187,20 @@ function build() {
           )
       ),
       registerWebviewViewProvider: vi.fn(() => new FakeDisposable()),
+      onDidChangeVisibleTextEditors: fakeEvent(),
       onDidChangeActiveTextEditor: fakeEvent(),
       onDidChangeTextEditorSelection: fakeEvent()
     },
     workspace: {
       workspaceFolders: undefined as unknown,
       textDocuments: [] as unknown[],
-      fs: { readFile: vi.fn(), writeFile: vi.fn(), stat: vi.fn() },
+      fs: {
+        readFile: vi.fn(),
+        writeFile: vi.fn(),
+        stat: vi.fn(),
+        createDirectory: vi.fn(async () => {}),
+        delete: vi.fn(async () => {})
+      },
       getConfiguration: vi.fn((section: string) => ({
         get: (key: string, fallback?: unknown) =>
           values.has(`${section}.${key}`) ? values.get(`${section}.${key}`) : fallback,
@@ -201,6 +210,7 @@ function build() {
       })),
       openTextDocument: vi.fn(async (uri: unknown) => ({ uri })),
       applyEdit: vi.fn(async (_edit: FakeWorkspaceEdit) => true),
+      onDidCloseTextDocument: fakeEvent(),
       onDidChangeConfiguration: fakeEvent()
     },
     commands: {

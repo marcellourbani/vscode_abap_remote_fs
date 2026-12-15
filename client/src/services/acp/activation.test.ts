@@ -2,7 +2,7 @@
 // lightweight fakes for every class it imports, then assert the wiring (events -> webview calls,
 // commands -> manager calls, config toggles -> start/stop).
 import { EventEmitter } from "node:events"
-import { vscodeFake, resetVscodeFake } from "./testing/vscodeFake"
+import { vscodeFake, resetVscodeFake, FakeUri } from "./testing/vscodeFake"
 import { registerAcpFeature } from "./activation"
 import { addAgentInteractive, getAgentNames, removeAgentInteractive } from "./config/AgentConfig"
 import { showSessionHistory } from "./ui/SessionHistoryPicker"
@@ -45,6 +45,7 @@ class FakeSessionManager extends EventEmitter {
   activeAgent: string | null = null
   activeSession: { agentDisplayName: string; modes?: unknown; models?: unknown } | null = null
   setHistoryStore = vi.fn()
+  setPromptPresentationStore = vi.fn()
   getActiveSessionId = vi.fn(() => this.activeId)
   getActiveAgentName = vi.fn(() => this.activeAgent)
   getActiveSession = vi.fn(() => this.activeSession ?? undefined)
@@ -102,7 +103,7 @@ const window = vscodeFake.window
 const commands = vscodeFake.commands
 const context = () => ({
   subscriptions: [] as { dispose(): void }[],
-  globalStorageUri: { fsPath: "/storage" },
+  globalStorageUri: FakeUri.file("/storage"),
   workspaceState: { get: vi.fn(), update: vi.fn(async () => {}) },
   globalState: { get: vi.fn(() => true), update: vi.fn(async () => {}) }
 })
@@ -124,7 +125,7 @@ describe("registerAcpFeature", () => {
   it("starts everything when enabled and wires the agent root to extension storage", () => {
     vscodeFake.settings.set("abapfs.acp.enabled", true)
     registerAcpFeature(context() as any)
-    expect(initAgentRoot).toHaveBeenCalledWith("/storage")
+    expect(initAgentRoot).toHaveBeenCalledWith(FakeUri.file("/storage").fsPath)
     expect(log).toHaveBeenCalledWith("ACP agent chat starting...")
     expect(window.registerWebviewViewProvider).toHaveBeenCalledWith(
       "abapfs.views.agentChat",

@@ -11,6 +11,18 @@ import { toAgentUri } from "../fs/AbapPathMapper"
 import { ADTSCHEME } from "../../../adt/conections"
 import { CHAT_MASCOT_HTML, CHAT_MASCOT_SCRIPT, CHAT_MASCOT_STYLES } from "./ChatMascot"
 
+import { CHAT_PREFERENCES_SCRIPT, CHAT_PREFERENCES_STYLES } from "./ChatPreferences"
+import { getChatSettings, shouldNotifyCompletion } from "../config/ChatSettings"
+import { funWindow } from "../../funMessenger"
+
+import {
+  ChatAttachmentOpener,
+  CHAT_ATTACHMENTS_SCRIPT,
+  CHAT_ATTACHMENTS_STYLES,
+  loadFileAttachmentPreview,
+  type ChatAttachment
+} from "./ChatAttachments"
+
 const TURN_RUNNING_CONTEXT = "abapfs.acp.turnRunning"
 
 const ATTACHABLE_SCHEMES = new Set(["file", ADTSCHEME])
@@ -47,15 +59,40 @@ export class ChatWebviewProvider implements vscode.WebviewViewProvider {
   private _hasChatContent = false
   private mascotEnabled = true
   private mascotActivity: "connecting" | "idle" | "error" = "idle"
+  private readonly attachmentPreviews = new WeakMap<
+    vscode.Uri,
+    Pick<ChatAttachment, "preview" | "textPreview">
+  >()
+  private readonly attachmentOpener = new ChatAttachmentOpener()
   private pendingAttachments = new Map<string, vscode.Uri | PastedAttachment>()
   private activeSessionId?: string
   private subagentSessions = new Map<string, SubagentUpdate>()
   private lastEditor?: vscode.TextEditor
+  private visibleEditors?: readonly vscode.TextEditor[]
   private dismissedSelection?: string
   private readonly usageReportedSessions = new Set<string>()
   private readonly editorListener = vscode.Disposable.from(
     vscode.window.onDidChangeActiveTextEditor(editor => this.onEditorChanged(editor)),
-    vscode.window.onDidChangeTextEditorSelection(e => this.onEditorChanged(e.textEditor))
+    vscode.window.onDidChangeTextEditorSelection(e => this.onEditorChanged(e.textEditor)),
+    vscode.window.onDidChangeVisibleTextEditors(editors => {
+      // Use the event snapshot: activeTextEditor can still reference a closing tab.
+      this.visibleEditors = editors
+      if (this.lastEditor && !editors.includes(this.lastEditor)) {
+        this.lastEditor = undefined
+      }
+      this.onEditorChanged(vscode.window.activeTextEditor)
+    }),
+    vscode.workspace.onDidCloseTextDocument(document => {
+      if (this.lastEditor?.document === document) {
+        this.lastEditor = undefined
+      }
+      this.postAttachmentsUpdate()
+    }),
+    vscode.workspace.onDidChangeConfiguration(e => {
+      if (e.affectsConfiguration("chat") || e.affectsConfiguration("workbench.reduceMotion")) {
+        this.postChatSettings()
+      }
+    })
   )
 
   constructor(
@@ -105,6 +142,15 @@ export class ChatWebviewProvider implements vscode.WebviewViewProvider {
               message.responseIndex,
               message.metadata
             )
+          }
+          break
+        case "openAttachment":
+          try {
+            if (!message.attachment || typeof message.attachment.name !== "string") break
+            await this.attachmentOpener.open(message.attachment)
+          } catch (error) {
+            logError("Could not open attachment", error)
+            void vscode.window.showWarningMessage("Could not open this attachment.")
           }
           break
         case "pasteAttachments":
@@ -254,6 +300,9 @@ export class ChatWebviewProvider implements vscode.WebviewViewProvider {
     this.postMessage({ type: "promptStart", sessionId: activeId, responseIndex })
     void vscode.commands.executeCommand("setContext", TURN_RUNNING_CONTEXT, true)
 
+    const submitted = new Map(
+      attachmentIds.slice(0, 10).map(id => [id, this.pendingAttachments.get(id)])
+    )
     try {
       const capabilities = session.initResponse.agentCapabilities?.promptCapabilities
       const attachments: ContentBlock[] = []
@@ -261,11 +310,10 @@ export class ChatWebviewProvider implements vscode.WebviewViewProvider {
       if (selection) {
         attachments.push(this.selectionBlock(selection, capabilities))
         this.dismissedSelection = selection.key
-        this.postAttachmentsUpdate()
       }
+      const sentAttachments: ChatAttachment[] = []
       let inlineBudget = 10 * 1024 * 1024
-      for (const id of attachmentIds.slice(0, 10)) {
-        const attachment = this.pendingAttachments.get(id)
+      for (const [id, attachment] of submitted) {
         if (!attachment) {
           continue
         }
@@ -273,9 +321,30 @@ export class ChatWebviewProvider implements vscode.WebviewViewProvider {
           attachment instanceof vscode.Uri
             ? await this.createPromptAttachment(attachment, capabilities, inlineBudget)
             : this.createPastedBlock(attachment, capabilities, inlineBudget)
+        if (attachment instanceof vscode.Uri) await this.loadAttachmentPreview(attachment)
+        const descriptor = this.attachmentDescriptor(id, attachment)
+        if (prepared.block.type === "image") {
+          descriptor.preview = `data:${prepared.block.mimeType};base64,${prepared.block.data}`
+        }
+        sentAttachments.push(descriptor)
         attachments.push(prepared.block)
         inlineBudget = Math.max(0, inlineBudget - prepared.inlineBytes)
       }
+      if (Number.isSafeInteger(responseIndex) && responseIndex! >= 0) {
+        await this.sessionManager.recordPromptPresentation(activeId, responseIndex!, {
+          text: [text, ...(selection ? [`[Selection: ${selection.label}]`] : [])]
+            .filter(Boolean)
+            .join("\n"),
+          attachments: sentAttachments
+        })
+      }
+      // Consume only the submitted snapshot, before waiting for the agent's response.
+      // New attachments added while the agent is running belong to the next prompt.
+      for (const [id, attachment] of submitted) {
+        if (this.pendingAttachments.get(id) === attachment) this.pendingAttachments.delete(id)
+      }
+      this.postAttachmentsUpdate()
+      this.postMessage({ type: "promptAttachments", responseIndex, attachments: sentAttachments })
       const response = await this.sessionManager.sendPrompt(activeId, text, attachments)
       // Only label the session after the agent accepted the prompt.
       this.sessionManager.recordFirstPrompt(activeId, text || "Attachment")
@@ -290,13 +359,21 @@ export class ChatWebviewProvider implements vscode.WebviewViewProvider {
         stopReason: response.stopReason,
         usage: turnUsage
       })
-      this.sessionManager.touchHistory(activeId)
-      for (const id of attachmentIds) {
-        this.pendingAttachments.delete(id)
+      if (
+        response.stopReason === "end_turn" &&
+        shouldNotifyCompletion(vscode.window.state.focused, this.view?.visible === true)
+      ) {
+        void funWindow.showInformationMessage("ABAP FS: Agent chat response complete.")
       }
-      this.postAttachmentsUpdate()
+      this.sessionManager.touchHistory(activeId)
     } catch (e: any) {
       logError("Prompt failed", e)
+      for (const [id, attachment] of submitted) {
+        if (attachment && !this.pendingAttachments.has(id) && this.pendingAttachments.size < 10) {
+          this.pendingAttachments.set(id, attachment)
+        }
+      }
+      this.postAttachmentsUpdate()
       this.postMessage({
         type: "error",
         message: e.message || "Prompt failed"
@@ -400,7 +477,12 @@ export class ChatWebviewProvider implements vscode.WebviewViewProvider {
   /**
    * Send current session state to the webview on load.
    */
+  private postChatSettings(): void {
+    this.postMessage({ type: "chatSettings", settings: getChatSettings() })
+  }
+
   private sendCurrentState(): void {
+    this.postChatSettings()
     this.postMessage({ type: "mascotVisibility", enabled: this.mascotEnabled })
     const activeId = this.sessionManager.getActiveSessionId()
     const session = activeId ? this.sessionManager.getSession(activeId) : null
@@ -417,7 +499,8 @@ export class ChatWebviewProvider implements vscode.WebviewViewProvider {
             models: session.models,
             configOptions: session.configOptions,
             availableCommands: session.availableCommands,
-            responseMetadata: this.sessionManager.getResponseMetadata(session.sessionId)
+            responseMetadata: this.sessionManager.getResponseMetadata(session.sessionId),
+            promptPresentations: this.sessionManager.getPromptPresentations(session.sessionId)
           }
         : null
     })
@@ -434,6 +517,25 @@ export class ChatWebviewProvider implements vscode.WebviewViewProvider {
     this.postMessage({ type: "mascotActivity", activity })
   }
 
+  private attachmentDescriptor(
+    id: string,
+    attachment: vscode.Uri | PastedAttachment
+  ): ChatAttachment {
+    if (attachment instanceof vscode.Uri)
+      return {
+        id,
+        name: fileName(attachment),
+        uri: attachment.toString(),
+        ...(this.attachmentPreviews.has(attachment) ? this.attachmentPreviews.get(attachment) : {})
+      }
+    const preview = ["image/png", "image/jpeg", "image/gif", "image/webp"].includes(
+      attachment.mimeType
+    )
+      ? `data:${attachment.mimeType};base64,${attachment.data}`
+      : undefined
+    return { id, name: attachment.name, ...(preview ? { preview } : {}) }
+  }
+
   private postAttachmentsUpdate(): void {
     const selection = this.editorSelection()
     const current = this.currentFileUri()
@@ -443,17 +545,21 @@ export class ChatWebviewProvider implements vscode.WebviewViewProvider {
         : undefined
     this.postMessage({
       type: "attachmentsUpdate",
-      attachments: Array.from(this.pendingAttachments, ([id, attachment]) => ({
-        id,
-        name: attachment instanceof vscode.Uri ? fileName(attachment) : attachment.name
-      })),
+      attachments: Array.from(this.pendingAttachments, ([id, attachment]) =>
+        this.attachmentDescriptor(id, attachment)
+      ),
       currentFile: suggested ? { name: fileName(suggested) } : null,
       selection: selection ? { name: selection.label } : null
     })
   }
 
   private onEditorChanged(editor: vscode.TextEditor | undefined): void {
-    if (editor && ATTACHABLE_SCHEMES.has(editor.document.uri.scheme)) {
+    if (
+      editor &&
+      !editor.document.isClosed &&
+      (!this.visibleEditors || this.visibleEditors.includes(editor)) &&
+      ATTACHABLE_SCHEMES.has(editor.document.uri.scheme)
+    ) {
       this.lastEditor = editor
     }
     this.postAttachmentsUpdate()
@@ -462,7 +568,11 @@ export class ChatWebviewProvider implements vscode.WebviewViewProvider {
   /** The chat view takes focus away from the editor, so fall back to the last attachable one */
   private currentEditor(): vscode.TextEditor | undefined {
     const editor = vscode.window.activeTextEditor ?? this.lastEditor
-    if (!editor || editor.document.isClosed) {
+    if (
+      !editor ||
+      editor.document.isClosed ||
+      (this.visibleEditors && !this.visibleEditors.includes(editor))
+    ) {
       return undefined
     }
     return ATTACHABLE_SCHEMES.has(editor.document.uri.scheme) ? editor : undefined
@@ -893,6 +1003,10 @@ export class ChatWebviewProvider implements vscode.WebviewViewProvider {
           )
           .toString()
       ],
+      ["/* CHAT_ATTACHMENTS_STYLES */", CHAT_ATTACHMENTS_STYLES],
+      ["/* CHAT_ATTACHMENTS_SCRIPT */", CHAT_ATTACHMENTS_SCRIPT],
+      ["/* CHAT_PREFERENCES_STYLES */", CHAT_PREFERENCES_STYLES],
+      ["/* CHAT_PREFERENCES_SCRIPT */", CHAT_PREFERENCES_SCRIPT],
       ["/* MASCOT_STYLES_PLACEHOLDER */", CHAT_MASCOT_STYLES],
       ["<!-- MASCOT_HTML_PLACEHOLDER -->", CHAT_MASCOT_HTML],
       ["/* MASCOT_SCRIPT_PLACEHOLDER */", CHAT_MASCOT_SCRIPT]
@@ -910,12 +1024,26 @@ export class ChatWebviewProvider implements vscode.WebviewViewProvider {
     }
     this.pendingAttachments.set(uri.toString(), uri)
     this.postAttachmentsUpdate()
+    void this.loadAttachmentPreview(uri)
     this.view?.show?.(true)
+  }
+
+  private async loadAttachmentPreview(uri: vscode.Uri): Promise<void> {
+    if (this.attachmentPreviews.has(uri)) return
+    try {
+      const preview = await loadFileAttachmentPreview(uri)
+      if (!preview || this.pendingAttachments.get(uri.toString()) !== uri) return
+      this.attachmentPreviews.set(uri, preview)
+      this.postAttachmentsUpdate()
+    } catch {
+      // Missing, binary or unreadable files remain openable without a preview.
+    }
   }
 
   dispose(): void {
     this.sessionUpdateHandler.removeListener(this.updateListener)
     this.editorListener.dispose()
+    this.attachmentOpener.dispose()
   }
 }
 

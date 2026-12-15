@@ -625,6 +625,9 @@ The agent's replies stream in as they arrive. Tool calls, plans and sub-agent ac
 - **Current file:** the file in the active editor shows as a faded chip above the prompt. Click it to attach it.
 - **Selection:** when you select lines in an editor, the selection is attached to your next prompt automatically, like in Copilot Chat. The chip shows the file and line range, for example `ZCL_DEMO.clas.abap:12-30`. Click `x` to drop it. After you send, it is detached, so the next prompt doesn't carry it again unless you select something new.
 - **Files:** use **Add Context...** or **Attach File** to add up to 10 files. Small files are sent inline when the agent supports it, otherwise as a reference to read.
+- **Sent attachments:** attachments leave the composer when you send and appear as chips above your sent prompt. Both before sending (in the composer) and in sent prompts, hover over or keyboard-focus an image or supported text-file chip to preview it; click its name to open it in an editor tab. The composer's separate remove button only removes the attachment. Attached raster images up to 5 MB load a preview asynchronously; unreadable or larger files remain openable without a preview. Text/code/Markdown previews show plain text (up to 80 lines / 4,000 characters, for files up to 256 KB), preferring unsaved editor content when available. File chips reopen the **original file**, including virtual ABAP sources, even after its editor is closed—not a temporary copy. Hover previews are snapshots, whereas clicking opens the current file contents. Supported pasted images open from an extension-created temporary copy, cleaned up when the chat provider is disposed. Pasted non-image chips currently show the name only. If sending fails, attachments are restored for retry without replacing newly queued attachments (up to the ten-file limit).
+
+Attachment chips and previews are saved locally with the prompt's display text so they can be restored when you reopen a conversation.
 
 Attached SAP objects are passed as paths the agent can read through ABAP FS. You can also just name the object, for example "explain ZCL_DEMO's method GET_DATA", and the agent will find it with the ABAP FS tools.
 
@@ -639,6 +642,32 @@ Attached SAP objects are passed as paths the agent can read through ABAP FS. You
 History is only offered while an agent is connected, and only for that agent. Conversations without any prompt are hidden.
 
 **New Chat** starts a new conversation with the connected agent. The old one stays in history.
+
+When replaying a conversation, Agent Chat uses locally saved prompt text and attachment chips, including image and text-file previews. Expanded file contents sent internally to the agent stay out of the displayed prompt. If no local display snapshot is available, the prompt is displayed as supplied by the agent.
+
+Prompt display snapshots are stored in the extension's workspace storage (or extension storage when no workspace is open). They are not synced through VS Code settings.
+
+The `[ABAP FS context]` workspace guidance is added to the first prompt of a new conversation only. Reopening history through **load** or **resume**, including after reloading VS Code and reconnecting, does not add that guidance again.
+
+### Shared VS Code chat preferences
+
+Agent Chat reuses VS Code settings rather than adding separate appearance settings:
+
+- `chat.fontSize` and `chat.fontFamily` control transcript text; code keeps the editor font.
+- Where available, `chat.persistentProgress` and `chat.persistentProgressVerbosity` control the corresponding reasoning/tool expansion behavior: **verbose** keeps details expanded; **compact** and **conversation** collapse completed groups. ACP keeps its own layout; it does not reproduce the native progress renderer.
+- With persistent progress off (or on older VS Code versions), `chat.agent.thinkingStyle` controls collapsed, preview, or fixed-height streaming reasoning, and `chat.agent.thinking.collapsedTools` controls tool-group collapsing. ACP uses collapsed groups for both `withThinking` and `always`.
+- `chat.tools.autoExpandFailures` keeps failed tool details and their group expanded.
+- `workbench.reduceMotion` controls chat and mascot motion (`auto` follows the OS).
+
+Changes apply without reloading. Enter sends; Shift+Enter inserts a newline. Scrolling follows new content only while you are at the bottom. There are no separate ACP settings for these behaviors.
+
+`chat.notifyWindowOnResponseReceived` also applies to successful ACP response completion:
+
+- `windowNotFocused` (default): notify when **VS Code is unfocused or Agent Chat is hidden**. Editing a file while chat remains visible does not notify.
+- `always`: notify for every completed response.
+- `off`: do not notify.
+
+Completion notifications use the normal ABAP FS message path: a VS Code information notification, also mirrored to an OS notification when `abapfs.nativeNotifications` is enabled and VS Code is unfocused. Native mirroring is unavailable on remote extension hosts and subject to OS permissions. Cancelled/failed turns and history replay do not trigger notifications. Notifications contain a generic completion message, not response content.
 
 ## Permissions
 
@@ -958,14 +987,28 @@ When you type a question, Copilot picks the appropriate tool behind the scenes:
 
 ### Search & Navigation
 
-1. **abapfs_search_objects** — Search for objects by name pattern using wildcards (e.g. `Z*PRICING*`, `BAPI_USER*`)
+1. **abapfs_search_objects** — Search for objects by name pattern using wildcards (e.g. `Z*PRICING*`, `BAPI_USER*`). Copilot can also pass an optional `intent` describing what it is looking for; see [Searching by intent](#searching-by-intent)
 2. **abapfs_get_object_source** — Read active or inactive source code from any ABAP object. Use `methodName` to extract a single method (e.g. "Show me the FACTORY method from CL_SALV_TABLE")
-3. **abapfs_search_object_source** — Search for text within source code; supports regex and can list all methods in a class
+3. **abapfs_search_object_source** — Search for text within source code; supports regex and can list all methods in a class. Also takes an optional `intent`; see [Searching by intent](#searching-by-intent)
 4. **abapfs_get_object_info** — Get metadata about an object (type, line count, cache status)
 5. **abapfs_batch_get_lines** — Read active or inactive source code from multiple objects in one call
 6. **abapfs_get_object_by_uri** — Access an object directly using its ADT URI path
-7. **abapfs_find_usages** — Find all places where an object, method, or symbol is referenced
+7. **abapfs_find_usages** — Find all places where an object, method, or symbol is referenced. With `includeSnippets`, an optional `intent` can hide references whose snippets do not fit; see [Searching by intent](#searching-by-intent)
 8. **abapfs_get_connected_systems** — List the SAP system connection IDs currently active in VS Code
+
+#### Searching by intent
+
+`abapfs_search_objects` takes an optional `intent`: a one-sentence description of the operation or purpose Copilot is looking for, such as _"Find the function module that locks a user account"_. Copilot leaves it out when it already knows the object name.
+
+The search itself is unchanged: SAP's ADT service matches the name pattern. When you have turned on a [System One engine for object search](decision-models.md#use-jev-or-laya-in-copilot-tools), the matches are then scored against the intent by Jev or Laya, and only the objects that score well are returned to Copilot. Fewer results means less text in the model's context.
+
+Without an engine selected, or with no intent, the tool returns the ADT results as before. If the engine is unreachable or fails for any reason, the original ADT results are returned; a failure never fails the search. See [Use Jev or Laya in Copilot tools](decision-models.md#use-jev-or-laya-in-copilot-tools) for setup, the settings, what is sent, and how the cutoff works.
+
+`abapfs_search_object_source` and `abapfs_find_usages` take the same optional `intent`, each with its own engine and cutoff setting. They judge ABAP source, not just names: source search judges each match with its context lines, and find usages judges each reference by its source snippet, so it only applies when Copilot asks for snippets (`includeSnippets`). With Jev those lines of source are sent to TypeSafe, so both are off by default.
+
+#### Incomplete results
+
+ADT returns at most `maxResults` objects (20 by default). The tool asks for one more than that. When more objects match, the result says the list is incomplete and suggests narrowing the pattern, adding types, or raising `maxResults`. This note appears whether or not a System One engine is used.
 
 ### Object Management
 
@@ -1053,9 +1096,10 @@ ABAP FS supports two of them, and they speak the same protocol:
 - **Jev**, a hosted service from TypeSafe AI.
 - **Laya**, an open-source model you run yourself.
 
-Both are optional, and no ABAP FS workflow calls either one automatically. Each provides a
-playground where you can try it with your own text, files, and ABAP objects while
-ABAP-specific uses are being developed.
+Both are optional, and nothing calls either one unless you choose to. Each provides a
+playground where you can try it with your own text, files, and ABAP objects. You can also
+turn on [Jev or Laya for object search, find usages, and source search](#use-jev-or-laya-in-copilot-tools), which is off by
+default.
 
 ## Choose an engine
 
@@ -1292,6 +1336,117 @@ The playground reports a clear message when:
 
 Both engines are optional. These failures do not affect SAP connections or other ABAP FS
 features.
+
+## Use Jev or Laya in Copilot tools
+
+Three tools that Copilot uses can ask Jev or Laya to keep only the results that fit what
+Copilot is looking for, so Copilot reads a short list instead of every result. Each is off by
+default and is turned on separately.
+
+| Feature | Tool | What is judged |
+| --- | --- | --- |
+| `search` | `abapfs_search_objects` | Each candidate object's name, type, and description |
+| `findUsages` | `abapfs_find_usages` | The source snippet of each reference |
+| `searchSource` | `abapfs_search_object_source` | Each matched line with its surrounding lines |
+
+In each case the SAP system finds the candidates first: ADT matches the name pattern, finds the
+references, or the text search finds the matching lines. The engine then judges each candidate
+against the `intent` Copilot supplied. The sections below describe object search in detail;
+[find usages and source search](#find-usages-and-source-search) work the same way with the
+differences noted there.
+
+### Turn it on
+
+1. Set up [Jev](#set-up-jev) or [Laya](#set-up-laya) and restart VS Code, as described above.
+2. Open Settings and search for **System One**.
+3. Under **Abapfs › System One: Features**, set `search`, `findUsages`, or `searchSource` to `jev`
+   or `laya`. `Off` makes no model requests.
+4. Optionally change the matching row under **Abapfs › System One: Cutoffs**.
+
+```json
+{
+  "abapfs.systemOne.features": { "search": "jev", "findUsages": "jev", "searchSource": "Off" },
+  "abapfs.systemOne.cutoffs": { "search": 0.5, "findUsages": 0.5, "searchSource": 0.5 }
+}
+```
+
+Both settings are tables with one row per feature. Selecting an engine that is not configured
+does not break the tool; it simply returns its normal results.
+
+### When it runs
+
+The engine is called only when all of these are true:
+
+- An engine is selected for the feature.
+- Copilot passed a non-blank `intent`. Copilot leaves it blank when it already knows what it
+  wants.
+- For object search, the search is not an exact name lookup. A pattern without wildcards that
+  matches an object by name returns that object directly.
+- For find usages, Copilot also asked for snippets (`includeSnippets`). Without snippets there
+  is nothing for the engine to judge, so `intent` is ignored.
+
+### What is sent
+
+For object search, the System One model receives the intent, the requested object types, and
+for each candidate its **name, type, and description**. It does not receive ABAP source code,
+package names, URIs, or your connection details.
+
+!!! warning "Find usages and source search send ABAP source"
+    For these two features each question carries a few lines of ABAP source (the snippet or the
+    matched line with its context), along with the object name and type and the intent. With
+    Jev that source leaves your network and goes to TypeSafe. Use Laya, or leave these features
+    off, if your organization does not allow that.
+
+!!! warning "Jev sends this to TypeSafe"
+    With Jev, the intent and candidate descriptions leave your network, as they do from the
+    playground. Use Laya if that is not allowed. Your own object names and descriptions
+    count as private data.
+
+### How results are chosen
+
+Candidates go to the engine in batches, one yes-or-no question per candidate: up to 20 per
+batch for object search and up to 10 for the other two, whose questions carry more text. Each
+answer is a probability. The tool then:
+
+- Keeps candidates that score at or above the cutoff, best first for objects and references.
+- Tells Copilot how many were hidden and that a call without `intent` shows them.
+- Returns the original results, with a note, when no candidate reaches the cutoff.
+
+The cutoff is the row for the feature in `abapfs.systemOne.cutoffs`, a number from 0 to 1 that
+defaults to `0.5`.
+
+| Cutoff | Effect |
+| --- | --- |
+| Lower (e.g. `0.3`) | Keeps more candidates, so fewer correct results are hidden. |
+| `0.5` (default) | Balanced. Keeps borderline matches. |
+| Higher (e.g. `0.7`) | Shorter lists, which helps when many similar results exist (for example a family of near-identical function modules). |
+
+For object search the engine sees only names and descriptions, so it cannot tell what an
+object does. A generic or missing description lowers the score, and two objects with the same
+description score alike. Treat the result as a list of leads to inspect, not a verified answer.
+
+### Find usages and source search
+
+- **Find usages** judges each reference by the source snippet around it. Only the page being
+  returned (`startIndex` plus `maxResults`) is judged, so paging works as before. References
+  for which no snippet could be retrieved are kept and listed after the judged ones. A page of
+  more than 100 references is not judged.
+- **Source search** judges each match, including matches in enhancements, by the matched line
+  and its context lines. An object whose matches are all hidden is left out, and the counts
+  reflect what is shown. More than 100 matches are not judged.
+
+### If the engine fails
+
+The tool never fails because of the engine. If it is not configured, cannot be reached, times
+out (the whole ranking has 2 minutes), is rate-limited, returns an unusable answer, or the
+request is cancelled, the original results are returned unchanged.
+
+### See what it did
+
+Set the **ABAP FS** output channel to **Debug** (the gear icon in the Output panel, **Set
+Log Level**). Each engine call logs a line before and after it, and one line listing every
+candidate's score. The timestamps show how long each call took, which is typically a few
+hundred milliseconds for object search and longer for the other two.
 
 # AI Subagents for Optimized ABAP Development
 
@@ -2995,8 +3150,8 @@ It is a read-only analysis. It does not change, activate, transport, or delete S
 
 | Status | Meaning |
 |---|---|
-| **Used** | The analysis found direct usage evidence, an included released/scheduled job, or a relationship from another Used object. Read the Reasons column to distinguish them. |
-| **Unclear** | The available evidence has not established usage. The object might be unused, outside the period covered by your extracts, dynamically called, ambiguous, or affected by an incomplete lookup. |
+| **Used** | The analysis found direct usage evidence, an included released/scheduled job, a relationship from another Used object, or a manual Used decision. Read the Reasons column to distinguish them. |
+| **Unclear** | The available evidence has not established usage, or a manual decision explicitly sets the object Unclear. The object might be unused, outside the period covered by your extracts, dynamically called, ambiguous, or affected by an incomplete lookup. |
 
 !!! warning "Unclear is not approval to delete"
     Missing usage evidence does not prove that an object is unused. Review data retention, infrequent business processes, unresolved issues, dynamic calls, and application-owner knowledge before making a retirement decision.
@@ -3010,7 +3165,9 @@ The panel has four stages:
 3. **Jobs** adds programs found in job history and, optionally, released or scheduled jobs.
 4. **Dependencies** follows relationships from Used objects to identify more objects needed by them.
 
-Discovery comes first. ST03N and Jobs can run in either order; you can use either or both. Dependencies needs at least one usable usage match from a completed or partial ST03N/Jobs stage.
+Discovery comes first. ST03N and Jobs can run in either order; you can use either or both. Dependencies can start from a usable usage match in a completed or partial ST03N/Jobs stage, or from manually marked Used objects. After manual changes, recalculation is also available when all starting points have been cleared.
+
+Export the inventory, edit its **Selected** column, and choose **Upload usage changes** to record application-owner decisions. Manual Used/Unclear decisions persist and take precedence over collected evidence and dependency propagation. See [Review and export results](#review-and-export-repository-usage-results) for the upload rules.
 
 The analysis keeps separate reasons from the different evidence sources. A repository key includes the program ID, object type, and object name, so objects sharing a name remain separate inventory rows.
 
@@ -3038,7 +3195,7 @@ A QA system with matching code can be useful for dependency checks, but its own 
 
 ## Saved analyses and data handling
 
-Analyses and uploaded files are stored locally under `.abapfs/repository-usage` in your home directory. Systems, scope, progress, evidence, cached checks, and table choices are saved so you can continue later.
+Analyses and uploaded files are stored locally under `.abapfs/repository-usage` in your home directory. Systems, scope, progress, evidence, manual usage decisions, cached checks, and table choices are saved so you can continue later.
 
 Exports are separate review files. Deleting a saved analysis removes its local data, not SAP objects or exports you saved elsewhere. Treat uploads, saved analyses, and exports as SAP business/development data and apply your organization's access and retention rules.
 
@@ -3095,6 +3252,10 @@ Select **Consider released jobs** and/or **Consider scheduled jobs** when you wa
 
 Choose **Process / Resume Jobs**. Both evidence stages need a connected Repository system for matching, regardless of how their input data was obtained.
 
+### Manual review decisions
+
+After Discovery, you can also export the inventory, edit **Selected** (`X` for Used or `clear` for Unclear), and choose **Upload usage changes**. Blank and informational cells leave decisions unchanged. These locally saved decisions take precedence over collected evidence. Manual Used objects can supply dependency starting points without ST03N or Jobs. See [Review and export results](#review-and-export-repository-usage-results) for validation, precedence, and reversal rules.
+
 ## 4. Follow dependencies
 
 Choose **Dependency system**, leave the default concurrency unless you need to adjust SAP load, and select **Analyse / Resume**.
@@ -3109,7 +3270,9 @@ Use the **Inventory** tab to inspect Used/Unclear status and reasons. Use the **
 
 A partial stage can still contain useful completed results. Review its issues rather than assuming every input file or object failed. Resolve the cause and rerun the appropriate stage before drawing conclusions about remaining Unclear objects.
 
-See [Review and export results](#review-and-export-repository-usage-results) for dates, filtering examples, and suggested review steps.
+You can send an XLSX/CSV export to application owners, then upload their Selected-column decisions back into the same analysis. Rerun Dependencies after actual changes; old calculation progress is invalidated, but observations and relationship caches are kept.
+
+See [Review and export results](#review-and-export-repository-usage-results) for dates, filtering examples, spreadsheet review rules, and suggested review steps.
 
 ## Pause and continue
 
@@ -3132,10 +3295,10 @@ Removing a processed input file resets the evidence for its entire stage, not on
 
 | Action | Cleared | Kept |
 |---|---|---|
-| **Reset Discovery** | Inventory, usage evidence, dependency relationships, checks, and progress | Uploaded files, ready to process again |
-| **Reset ST03N** | ST03N evidence and dependency-pass progress | Inventory, job evidence, uploaded files, dependency caches and relationships |
-| **Reset Jobs** | Job evidence and dependency-pass progress | Inventory, ST03N evidence, uploaded files, dependency caches and relationships |
-| **Reset Dependencies** | Dependency lookups, their relationships, and pass progress | Inventory, ST03N/job evidence and their ownership/matching information |
+| **Reset Discovery** | Inventory, usage evidence, manual decisions, dependency relationships, checks, and progress | Uploaded files, ready to process again |
+| **Reset ST03N** | ST03N evidence and dependency-pass progress | Inventory, job evidence, manual decisions, uploaded files, dependency caches and relationships |
+| **Reset Jobs** | Job evidence and dependency-pass progress | Inventory, ST03N evidence, manual decisions, uploaded files, dependency caches and relationships |
+| **Reset Dependencies** | Dependency lookups, their relationships, and pass progress | Inventory, manual decisions, ST03N/job evidence and their ownership/matching information |
 
 Reset Discovery before changing its repository system, package scope, or source after an inventory has been established. Reset Jobs before changing its completed source between uploads and a connected system.
 
@@ -3244,7 +3407,7 @@ Continue with [Run an analysis](#run-a-repository-usage-analysis), then [Review 
 
 Dependencies extends the usage evidence by following relationships between repository objects. It answers a different question from workload collection: which additional objects are needed by code already considered Used?
 
-Finish Discovery and process ST03N or Jobs first. **Analyse / Resume** becomes available when one of those stages has completed or has partial results with at least one usable usage match.
+Finish Discovery, then process ST03N or Jobs or [upload manual Used decisions](#review-and-export-repository-usage-results). **Analyse / Resume** becomes available with a usable usage match from a completed or partial evidence stage, a manual Used object, or pending recalculation after manual changes. Clearing all starting points does not prevent that recalculation.
 
 ## How usage spreads
 
@@ -3255,6 +3418,8 @@ The direction matters. A reference from object A to object B can establish B as 
 Where-used and object relations contribute relationships where supported by the selected SAP system. The analysis chooses the available capabilities; you do not have to select an API.
 
 Some dynamically constructed calls and special activation/binding mechanisms might not be represented. An empty lookup does not prove the object is unused. Listing an object in Discovery also does not guarantee that its relationships can be read on that system.
+
+Manual decisions take precedence over collected evidence and relationships. A manually Used object is a starting point; a manually Unclear object cannot become Used or propagate usage onward. After uploading changes, a fresh calculation rebuilds derived usage while retaining cached relationships. A data element used only by a cleared report becomes Unclear unless independently supported. See [Upload usage decisions](#review-and-export-repository-usage-results) for the spreadsheet rules.
 
 ## Choose the system and load
 
@@ -3272,7 +3437,7 @@ Select a connected **Dependency system** with objects and code matching the revi
 
 ### Normal processing
 
-Use a normal run for the first dependency check and after adding ST03N or job evidence from the same code landscape. A newly Used object may need a relationship that has never been collected. Normal processing can obtain it without repeating successful cached lookups.
+Use a normal run for the first dependency check and after adding ST03N/job evidence or changing manual decisions in the same code landscape. A newly Used object may need a relationship that has never been collected. Normal processing can obtain it without repeating successful cached lookups.
 
 ### Selective retry
 
@@ -3319,7 +3484,7 @@ A successful retry removes its error row. A failed lookup does not erase indepen
 
 Resetting or reprocessing ST03N/Jobs preserves dependency caches and relationships, but clears the old pass checkpoint. A normal dependency run then reassesses the current evidence and fetches only newly needed or unsuccessful checks.
 
-**Reset** in Dependencies clears the dependency lookup cache and collected relationships while keeping Discovery and direct evidence. See [Run an analysis](#run-a-repository-usage-analysis) for the full reset table, or [Review and export results](#review-and-export-repository-usage-results) for interpreting the outcome.
+Manual decisions survive ST03N/Jobs reprocessing, dependency-cache refresh, and Dependency system changes. **Reset** in Dependencies clears the dependency lookup cache and collected relationships while keeping Discovery, direct evidence, and manual decisions. Reset Discovery clears the manual decisions with the inventory. See [Run an analysis](#run-a-repository-usage-analysis) for the full reset table, or [Review and export results](#review-and-export-repository-usage-results) for interpreting the outcome.
 
 # Review and Export Repository Usage Results
 
@@ -3331,8 +3496,8 @@ Use the Inventory and Issues tabs together. Inventory shows the usage decision a
 |---|---|
 | **Object / Type / Package** | The discovered object identity and ownership scope |
 | **Function group** | The owner of an individual function module |
-| **Status** | Used or Unclear under the current evidence |
-| **Reasons** | Independent observations and relationships supporting the result, or an ambiguous match requiring review |
+| **Status** | Used or Unclear under the current evidence and any manual decision |
+| **Reasons** | Manual decisions, independent observations and relationships supporting the result, or an ambiguous match requiring review |
 | **Latest observed** | Latest available valid actual job-start date associated with the object |
 | **Observation periods** | Labels saved with uploaded workload files; not calculated execution dates |
 
@@ -3372,9 +3537,41 @@ Choose one export scope:
 - **Filtered objects** exports the rows currently visible under the view and column filters.
 - **Unclear objects** exports all Unclear inventory rows, regardless of current table filters.
 
-Select **XLSX** or **CSV**, choose **Export**, and select a destination. The export includes repository identity, ownership, status, reasons, observed dates, and period labels. Use CSV for a review set that exceeds Excel's worksheet limits.
+Select **XLSX** or **CSV**, choose **Export**, and select a destination. The export starts with **Selected** and includes repository identity, ownership, status, reasons, observed dates, period labels, and **Analysis ID**. Use CSV for a review set that exceeds Excel's worksheet limits.
 
 You can export while work is incomplete, but the file is a snapshot of the results available at that time, not proof the review finished successfully.
+
+## Upload usage decisions from a spreadsheet
+
+1. Export the inventory as XLSX or CSV. All, Filtered, and Unclear exports can be uploaded back.
+2. Edit only **Selected**, the first column. Keep **Repository Key** and **Analysis ID** intact.
+3. Open the same saved analysis and choose **Upload usage changes** beside Export. Pause any active processing first.
+4. Review the upload summary and choose **Run Dependencies**, or run Dependencies later with both cache checkboxes clear. Select a Dependency system first if one has not been saved.
+
+| Selected value | Effect on upload |
+|---|---|
+| `X` | Marks a currently Unclear object Used with reason **Manually marked as used by user**. Already Used objects are left unchanged, without adding a manual override. |
+| `clear` | Sets the object Unclear with reason **Manually set to unclear by user**, even if existing observations or dependencies establish usage. This also records a decision for an already Unclear object. |
+| Blank | Leaves the current decision unchanged; it does not clear a status or remove an override. |
+| `Already marked as used` | Prefilled on Used rows for information only. Leaves the current decision unchanged, even if its status has changed since export. |
+
+Selections ignore case and surrounding spaces. Omitted rows stay unchanged. Editing Status, Reasons, or other descriptive columns does not change the decision or create evidence. All `X` decisions use the current pre-upload statuses, not spreadsheet row order: if you clear a report and put `X` on its already Used dependency in the same upload, that `X` is a no-op. Rerun, then explicitly mark the now-Unclear dependency if you want an independent manual Used decision.
+
+Uploads match the full repository key, not object name alone. Files from another analysis, unknown keys, invalid selections, conflicting duplicate instructions, formulas or rich cells, and multiple populated worksheets are rejected before any decisions are applied. Repeated identical instructions are applied once. Older exports without Selected or Analysis ID must be exported again.
+
+### How manual decisions affect dependencies
+
+Manual decisions are saved separately from the original evidence and take precedence during recalculation:
+
+- **Manually Used** objects stay Used and provide starting points for dependency propagation, even without ST03N or job observations.
+- **Manually Unclear** objects stay Unclear despite observations or references from Used objects, and do not pass usage onward.
+- Other objects are reassessed from current evidence, manual Used starting points, and cached relationships. Clearing the only Used report that references a data element makes that element Unclear unless another Used caller, direct evidence, or a manual Used decision supports it. Orphan dependency cycles do not keep themselves Used.
+
+The original observations and relationship caches are retained. Actual decision changes discard the old dependency checkpoint and show a recalculation reminder, so resuming cannot restore a stale Used set. The reminder clears when dependency calculation finishes; check Issues if the run is partial.
+
+To reverse a manual Unclear decision, upload `X`; to reverse a manual Used decision, upload `clear`. Neither action returns the object to automatic classification. Resetting or reprocessing ST03N, Jobs, or Dependencies retains manual decisions. **Reset Discovery** clears them along with the inventory.
+
+A manual Unclear decision is not proof that the object is unused, and it does not delete its historical evidence or change anything in SAP.
 
 ## Investigate the Issues tab
 
