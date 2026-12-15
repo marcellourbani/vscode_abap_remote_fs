@@ -110,7 +110,7 @@ async function runSyntaxCheck(document: TextDocument) {
         diagnostics = getdiag(normalizedDocUri)
         range = sourceRange(document, c.line, c.offset)
       } else {
-        const uri = await getUri(c.uri)
+        const uri = await getUri(c.uri).catch(() => undefined)
         if (!uri) continue
 
         const normalizedUri = normalizeUri(uri)
