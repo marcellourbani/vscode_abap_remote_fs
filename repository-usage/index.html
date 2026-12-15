@@ -3963,11 +3963,11 @@
 <tbody>
 <tr>
 <td><strong>Used</strong></td>
-<td>The analysis found direct usage evidence, an included released/scheduled job, or a relationship from another Used object. Read the Reasons column to distinguish them.</td>
+<td>The analysis found direct usage evidence, an included released/scheduled job, a relationship from another Used object, or a manual Used decision. Read the Reasons column to distinguish them.</td>
 </tr>
 <tr>
 <td><strong>Unclear</strong></td>
-<td>The available evidence has not established usage. The object might be unused, outside the period covered by your extracts, dynamically called, ambiguous, or affected by an incomplete lookup.</td>
+<td>The available evidence has not established usage, or a manual decision explicitly sets the object Unclear. The object might be unused, outside the period covered by your extracts, dynamically called, ambiguous, or affected by an incomplete lookup.</td>
 </tr>
 </tbody>
 </table>
@@ -3983,7 +3983,8 @@
 <li><strong>Jobs</strong> adds programs found in job history and, optionally, released or scheduled jobs.</li>
 <li><strong>Dependencies</strong> follows relationships from Used objects to identify more objects needed by them.</li>
 </ol>
-<p>Discovery comes first. ST03N and Jobs can run in either order; you can use either or both. Dependencies needs at least one usable usage match from a completed or partial ST03N/Jobs stage.</p>
+<p>Discovery comes first. ST03N and Jobs can run in either order; you can use either or both. Dependencies can start from a usable usage match in a completed or partial ST03N/Jobs stage, or from manually marked Used objects. After manual changes, recalculation is also available when all starting points have been cleared.</p>
+<p>Export the inventory, edit its <strong>Selected</strong> column, and choose <strong>Upload usage changes</strong> to record application-owner decisions. Manual Used/Unclear decisions persist and take precedence over collected evidence and dependency propagation. See <a href="results/">Review and export results</a> for the upload rules.</p>
 <p>The analysis keeps separate reasons from the different evidence sources. A repository key includes the program ID, object type, and object name, so objects sharing a name remain separate inventory rows.</p>
 <h2 id="open-the-feature">Open the feature<a class="headerlink" href="#open-the-feature" title="Permanent link">&para;</a></h2>
 <p>Open the Command Palette (<code>Ctrl+Shift+P</code>) and run:</p>
@@ -4016,7 +4017,7 @@
 </table>
 <p>A QA system with matching code can be useful for dependency checks, but its own job history is not production usage history. Check both code alignment and evidence provenance before interpreting results.</p>
 <h2 id="saved-analyses-and-data-handling">Saved analyses and data handling<a class="headerlink" href="#saved-analyses-and-data-handling" title="Permanent link">&para;</a></h2>
-<p>Analyses and uploaded files are stored locally under <code>.abapfs/repository-usage</code> in your home directory. Systems, scope, progress, evidence, cached checks, and table choices are saved so you can continue later.</p>
+<p>Analyses and uploaded files are stored locally under <code>.abapfs/repository-usage</code> in your home directory. Systems, scope, progress, evidence, manual usage decisions, cached checks, and table choices are saved so you can continue later.</p>
 <p>Exports are separate review files. Deleting a saved analysis removes its local data, not SAP objects or exports you saved elsewhere. Treat uploads, saved analyses, and exports as SAP business/development data and apply your organization's access and retention rules.</p>
 <h2 id="where-to-go-next">Where to go next<a class="headerlink" href="#where-to-go-next" title="Permanent link">&para;</a></h2>
 <ul>

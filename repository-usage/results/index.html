@@ -1182,6 +1182,34 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#upload-usage-decisions-from-a-spreadsheet" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Upload usage decisions from a spreadsheet
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Upload usage decisions from a spreadsheet">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#how-manual-decisions-affect-dependencies" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        How manual decisions affect dependencies
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#investigate-the-issues-tab" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3935,6 +3963,34 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#upload-usage-decisions-from-a-spreadsheet" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Upload usage decisions from a spreadsheet
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Upload usage decisions from a spreadsheet">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#how-manual-decisions-affect-dependencies" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        How manual decisions affect dependencies
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#investigate-the-issues-tab" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -4025,11 +4081,11 @@
 </tr>
 <tr>
 <td><strong>Status</strong></td>
-<td>Used or Unclear under the current evidence</td>
+<td>Used or Unclear under the current evidence and any manual decision</td>
 </tr>
 <tr>
 <td><strong>Reasons</strong></td>
-<td>Independent observations and relationships supporting the result, or an ambiguous match requiring review</td>
+<td>Manual decisions, independent observations and relationships supporting the result, or an ambiguous match requiring review</td>
 </tr>
 <tr>
 <td><strong>Latest observed</strong></td>
@@ -4081,8 +4137,53 @@
 <li><strong>Filtered objects</strong> exports the rows currently visible under the view and column filters.</li>
 <li><strong>Unclear objects</strong> exports all Unclear inventory rows, regardless of current table filters.</li>
 </ul>
-<p>Select <strong>XLSX</strong> or <strong>CSV</strong>, choose <strong>Export</strong>, and select a destination. The export includes repository identity, ownership, status, reasons, observed dates, and period labels. Use CSV for a review set that exceeds Excel's worksheet limits.</p>
+<p>Select <strong>XLSX</strong> or <strong>CSV</strong>, choose <strong>Export</strong>, and select a destination. The export starts with <strong>Selected</strong> and includes repository identity, ownership, status, reasons, observed dates, period labels, and <strong>Analysis ID</strong>. Use CSV for a review set that exceeds Excel's worksheet limits.</p>
 <p>You can export while work is incomplete, but the file is a snapshot of the results available at that time, not proof the review finished successfully.</p>
+<h2 id="upload-usage-decisions-from-a-spreadsheet">Upload usage decisions from a spreadsheet<a class="headerlink" href="#upload-usage-decisions-from-a-spreadsheet" title="Permanent link">&para;</a></h2>
+<ol>
+<li>Export the inventory as XLSX or CSV. All, Filtered, and Unclear exports can be uploaded back.</li>
+<li>Edit only <strong>Selected</strong>, the first column. Keep <strong>Repository Key</strong> and <strong>Analysis ID</strong> intact.</li>
+<li>Open the same saved analysis and choose <strong>Upload usage changes</strong> beside Export. Pause any active processing first.</li>
+<li>Review the upload summary and choose <strong>Run Dependencies</strong>, or run Dependencies later with both cache checkboxes clear. Select a Dependency system first if one has not been saved.</li>
+</ol>
+<table>
+<thead>
+<tr>
+<th>Selected value</th>
+<th>Effect on upload</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>X</code></td>
+<td>Marks a currently Unclear object Used with reason <strong>Manually marked as used by user</strong>. Already Used objects are left unchanged, without adding a manual override.</td>
+</tr>
+<tr>
+<td><code>clear</code></td>
+<td>Sets the object Unclear with reason <strong>Manually set to unclear by user</strong>, even if existing observations or dependencies establish usage. This also records a decision for an already Unclear object.</td>
+</tr>
+<tr>
+<td>Blank</td>
+<td>Leaves the current decision unchanged; it does not clear a status or remove an override.</td>
+</tr>
+<tr>
+<td><code>Already marked as used</code></td>
+<td>Prefilled on Used rows for information only. Leaves the current decision unchanged, even if its status has changed since export.</td>
+</tr>
+</tbody>
+</table>
+<p>Selections ignore case and surrounding spaces. Omitted rows stay unchanged. Editing Status, Reasons, or other descriptive columns does not change the decision or create evidence. All <code>X</code> decisions use the current pre-upload statuses, not spreadsheet row order: if you clear a report and put <code>X</code> on its already Used dependency in the same upload, that <code>X</code> is a no-op. Rerun, then explicitly mark the now-Unclear dependency if you want an independent manual Used decision.</p>
+<p>Uploads match the full repository key, not object name alone. Files from another analysis, unknown keys, invalid selections, conflicting duplicate instructions, formulas or rich cells, and multiple populated worksheets are rejected before any decisions are applied. Repeated identical instructions are applied once. Older exports without Selected or Analysis ID must be exported again.</p>
+<h3 id="how-manual-decisions-affect-dependencies">How manual decisions affect dependencies<a class="headerlink" href="#how-manual-decisions-affect-dependencies" title="Permanent link">&para;</a></h3>
+<p>Manual decisions are saved separately from the original evidence and take precedence during recalculation:</p>
+<ul>
+<li><strong>Manually Used</strong> objects stay Used and provide starting points for dependency propagation, even without ST03N or job observations.</li>
+<li><strong>Manually Unclear</strong> objects stay Unclear despite observations or references from Used objects, and do not pass usage onward.</li>
+<li>Other objects are reassessed from current evidence, manual Used starting points, and cached relationships. Clearing the only Used report that references a data element makes that element Unclear unless another Used caller, direct evidence, or a manual Used decision supports it. Orphan dependency cycles do not keep themselves Used.</li>
+</ul>
+<p>The original observations and relationship caches are retained. Actual decision changes discard the old dependency checkpoint and show a recalculation reminder, so resuming cannot restore a stale Used set. The reminder clears when dependency calculation finishes; check Issues if the run is partial.</p>
+<p>To reverse a manual Unclear decision, upload <code>X</code>; to reverse a manual Used decision, upload <code>clear</code>. Neither action returns the object to automatic classification. Resetting or reprocessing ST03N, Jobs, or Dependencies retains manual decisions. <strong>Reset Discovery</strong> clears them along with the inventory.</p>
+<p>A manual Unclear decision is not proof that the object is unused, and it does not delete its historical evidence or change anything in SAP.</p>
 <h2 id="investigate-the-issues-tab">Investigate the Issues tab<a class="headerlink" href="#investigate-the-issues-tab" title="Permanent link">&para;</a></h2>
 <p>The Issues tab is a separate, filterable table, not a history of every past failure.</p>
 <table>

@@ -1109,6 +1109,17 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#manual-review-decisions" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Manual review decisions
+      
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -3968,6 +3979,17 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#manual-review-decisions" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Manual review decisions
+      
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -4077,6 +4099,8 @@
 <p>Choose <strong>Uploaded extracts</strong> to provide TBTCO headers and TBTCP steps, or <strong>Connected system</strong> to select a job system and actual-start-date range.</p>
 <p>Select <strong>Consider released jobs</strong> and/or <strong>Consider scheduled jobs</strong> when you want to include planned jobs as evidence. These choices are useful when short history retention would otherwise hide an infrequently run program. They do not prove execution.</p>
 <p>Choose <strong>Process / Resume Jobs</strong>. Both evidence stages need a connected Repository system for matching, regardless of how their input data was obtained.</p>
+<h3 id="manual-review-decisions">Manual review decisions<a class="headerlink" href="#manual-review-decisions" title="Permanent link">&para;</a></h3>
+<p>After Discovery, you can also export the inventory, edit <strong>Selected</strong> (<code>X</code> for Used or <code>clear</code> for Unclear), and choose <strong>Upload usage changes</strong>. Blank and informational cells leave decisions unchanged. These locally saved decisions take precedence over collected evidence. Manual Used objects can supply dependency starting points without ST03N or Jobs. See <a href="../results/">Review and export results</a> for validation, precedence, and reversal rules.</p>
 <h2 id="4-follow-dependencies">4. Follow dependencies<a class="headerlink" href="#4-follow-dependencies" title="Permanent link">&para;</a></h2>
 <p>Choose <strong>Dependency system</strong>, leave the default concurrency unless you need to adjust SAP load, and select <strong>Analyse / Resume</strong>.</p>
 <p>For a first run or after adding more usage evidence, leave both cache checkboxes clear. Successful cached checks are reused, failed checks can be retried, and newly needed relationships are read.</p>
@@ -4084,7 +4108,8 @@
 <h2 id="5-review-the-results-and-issues">5. Review the results and issues<a class="headerlink" href="#5-review-the-results-and-issues" title="Permanent link">&para;</a></h2>
 <p>Use the <strong>Inventory</strong> tab to inspect Used/Unclear status and reasons. Use the <strong>Issues</strong> tab for unresolved input matches and failed collection checks. Each tab has independent filters and XLSX/CSV export controls.</p>
 <p>A partial stage can still contain useful completed results. Review its issues rather than assuming every input file or object failed. Resolve the cause and rerun the appropriate stage before drawing conclusions about remaining Unclear objects.</p>
-<p>See <a href="../results/">Review and export results</a> for dates, filtering examples, and suggested review steps.</p>
+<p>You can send an XLSX/CSV export to application owners, then upload their Selected-column decisions back into the same analysis. Rerun Dependencies after actual changes; old calculation progress is invalidated, but observations and relationship caches are kept.</p>
+<p>See <a href="../results/">Review and export results</a> for dates, filtering examples, spreadsheet review rules, and suggested review steps.</p>
 <h2 id="pause-and-continue">Pause and continue<a class="headerlink" href="#pause-and-continue" title="Permanent link">&para;</a></h2>
 <p>Choose <strong>Pause</strong>, or close the panel, to stop an active operation. An in-flight SAP request may need to finish before the pause completes.</p>
 <p>Open the saved analysis and use that stage's <strong>Resume</strong> action. Completed work is retained. An interrupted or partially completed review can still be inspected and exported, but its gaps matter when interpreting the results.</p>
@@ -4109,23 +4134,23 @@
 <tbody>
 <tr>
 <td><strong>Reset Discovery</strong></td>
-<td>Inventory, usage evidence, dependency relationships, checks, and progress</td>
+<td>Inventory, usage evidence, manual decisions, dependency relationships, checks, and progress</td>
 <td>Uploaded files, ready to process again</td>
 </tr>
 <tr>
 <td><strong>Reset ST03N</strong></td>
 <td>ST03N evidence and dependency-pass progress</td>
-<td>Inventory, job evidence, uploaded files, dependency caches and relationships</td>
+<td>Inventory, job evidence, manual decisions, uploaded files, dependency caches and relationships</td>
 </tr>
 <tr>
 <td><strong>Reset Jobs</strong></td>
 <td>Job evidence and dependency-pass progress</td>
-<td>Inventory, ST03N evidence, uploaded files, dependency caches and relationships</td>
+<td>Inventory, ST03N evidence, manual decisions, uploaded files, dependency caches and relationships</td>
 </tr>
 <tr>
 <td><strong>Reset Dependencies</strong></td>
 <td>Dependency lookups, their relationships, and pass progress</td>
-<td>Inventory, ST03N/job evidence and their ownership/matching information</td>
+<td>Inventory, manual decisions, ST03N/job evidence and their ownership/matching information</td>
 </tr>
 </tbody>
 </table>
