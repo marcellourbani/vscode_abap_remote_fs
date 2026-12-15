@@ -113,9 +113,7 @@ export const CHAT_MASCOT_STYLES = `
       30% { opacity: .95; }
       100% { opacity: 0; transform: translate(4px, -14px) scale(1.15); }
     }
-    @media (prefers-reduced-motion: reduce) {
-      #chatMascotRow * { animation: none !important; transition: none !important; }
-    }
+    body.acp-reduced-motion #chatMascotRow * { animation: none !important; transition: none !important; }
     .chat-mascot-row[data-paused="true"] * { animation-play-state: paused !important; }
 `
 
@@ -207,7 +205,9 @@ export const CHAT_MASCOT_SCRIPT = `
       const dog = document.getElementById('chatMascotDog');
       const facing = dog.querySelector('.chat-mascot-face');
       const mark = document.getElementById('chatMascotMark');
-      const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
+      const systemMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+      let motionPreference = 'auto';
+      const motion = { get matches() { return motionPreference === 'on' || (motionPreference !== 'off' && systemMotion.matches); } };
 
       // Rig units are SVG viewBox units; y grows downward and the ground is y = GY.
       const GY = 80, CX = 52, D = 30, SCALE = 0.846, R_ANK = 2.6, GRAV = 760;
@@ -1348,7 +1348,7 @@ export const CHAT_MASCOT_SCRIPT = `
       });
       resize.observe(stage);
       document.addEventListener('visibilitychange', applyState);
-      motion.addEventListener('change', () => { stop(); applyState(); });
+      systemMotion.addEventListener('change', () => { stop(); applyState(); });
       const promptEl = promptBox;
       promptEl?.addEventListener('input', () => {
         interact();
@@ -1361,6 +1361,11 @@ export const CHAT_MASCOT_SCRIPT = `
       window.addEventListener('pagehide', () => { disposed = true; closeMenu(); stop(); resize.disconnect(); });
 
       return {
+        setReducedMotion(value) {
+          motionPreference = value;
+          stop();
+          applyState();
+        },
         setState(state) {
           if (typeof state.enabled === 'boolean') enabled = state.enabled;
           const savedPosition = Number(state.position);

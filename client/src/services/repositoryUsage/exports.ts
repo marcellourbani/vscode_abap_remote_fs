@@ -2,6 +2,7 @@ import type { UsageAnalysis, UsageIssue, UsageRow } from "./types"
 import type { ExportColumn } from "../structuredDataExportService"
 
 export const usageColumns: ExportColumn[] = [
+  { name: "selected", header: "Selected" },
   { name: "key", header: "Repository Key" },
   { name: "objectName", header: "Object Name" },
   { name: "objectType", header: "Object Type" },
@@ -10,11 +11,14 @@ export const usageColumns: ExportColumn[] = [
   { name: "status", header: "Status" },
   { name: "reasons", header: "Reasons" },
   { name: "lastObserved", header: "Latest Observed Date" },
-  { name: "periods", header: "Observation Periods" }
+  { name: "periods", header: "Observation Periods" },
+  { name: "analysisId", header: "Analysis ID" }
 ]
-export const exportRows = (rows: UsageRow[]) =>
+export const exportRows = (rows: UsageRow[], analysisId = "") =>
   rows.map(row => ({
     ...row,
+    selected: row.status === "used" ? "Already marked as used" : "",
+    analysisId,
     status: row.status === "used" ? "Used" : "Unclear",
     reasons: row.reasons.join("\n"),
     periods: row.periods.join("\n")

@@ -10,7 +10,8 @@ parentPort?.on("message", (request: DependencyGraphRequest) => {
         request.inventory,
         request.observations,
         request.edges,
-        request.previousUsed
+        request.previousUsed,
+        request.manualOverrides
       )
     }
   } catch (error) {

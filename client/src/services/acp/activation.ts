@@ -3,6 +3,7 @@ import * as vscode from "vscode"
 import { AgentManager } from "./core/AgentManager"
 import { ConnectionManager } from "./core/ConnectionManager"
 import { SessionManager } from "./core/SessionManager"
+import { PromptPresentationStore } from "./core/PromptPresentationStore"
 import { SessionHistoryStore } from "./core/SessionHistoryStore"
 import { SessionUpdateHandler } from "./handlers/SessionUpdateHandler"
 import { StatusBarManager } from "./ui/StatusBarManager"
@@ -107,6 +108,11 @@ function startAcp(context: vscode.ExtensionContext): vscode.Disposable {
   const agentManager = new AgentManager()
   const connectionManager = new ConnectionManager(sessionUpdateHandler)
   const sessionManager = new SessionManager(agentManager, connectionManager, sessionUpdateHandler)
+  sessionManager.setPromptPresentationStore(
+    new PromptPresentationStore(
+      vscode.Uri.joinPath(context.storageUri ?? context.globalStorageUri, "prompt-presentations")
+    )
+  )
   const historyStore = new SessionHistoryStore(context.workspaceState)
   sessionManager.setHistoryStore(historyStore)
 

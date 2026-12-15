@@ -30,6 +30,8 @@ export function createChatHarness(promptCapabilities: Record<string, boolean> = 
     getResponseMetadata: vi.fn(() => [{ modelName: "opus" }]),
     getConnectionForSession: vi.fn(() => ({ agent: { notify } })),
     recordResponseMetadata: vi.fn(),
+    recordPromptPresentation: vi.fn(async () => {}),
+    getPromptPresentations: vi.fn(() => []),
     applyAvailableCommands: vi.fn(),
     applyConfigOptions: vi.fn(),
     applySessionInfoUpdate: vi.fn(),
@@ -65,7 +67,7 @@ export function createChatHarness(promptCapabilities: Record<string, boolean> = 
       return { dispose() {} }
     })
   }
-  const view = { webview, show: vi.fn(), onDidDispose: fakeEvent() }
+  const view = { webview, visible: true, show: vi.fn(), onDidDispose: fakeEvent() }
   provider.resolveWebviewView(view as any, {} as any, {} as any)
 
   const posted = (type?: string) =>
