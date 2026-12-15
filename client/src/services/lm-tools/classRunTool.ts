@@ -18,7 +18,7 @@ import { ClassRunService, type ClassRun } from "../classRunService"
 
 const SETTINGS_SECTION = "abapfs.classRun"
 const MIN_INLINE_WAIT_SECONDS = 10
-const MAX_INLINE_WAIT_SECONDS = 3600
+const MAX_INLINE_WAIT_SECONDS = 660
 const CLASS_NAME = /^[A-Z0-9_/]{1,30}$/i
 
 // ============================================================================

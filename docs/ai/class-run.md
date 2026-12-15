@@ -40,7 +40,7 @@ The class runs in SAP with your user and authorizations. It runs the **active** 
 
 ## Long-Running Classes
 
-ABAP FS waits up to `abapfs.classRun.inlineWaitSeconds` (default 10 seconds, up to one hour) for the class to finish:
+ABAP FS waits up to `abapfs.classRun.inlineWaitSeconds` (default 10 seconds, up to 11 minutes) for the class to finish:
 
 - **Finishes in time:** the AI gets the output straight away.
 - **Still running:** the AI gets a **run ID** and can ask for the result later, on the same connection. The class keeps running; nothing is stopped.
@@ -61,4 +61,4 @@ The AI should check the run ID rather than starting the class again. Each status
 |---|---|---|
 | `abapfs.classRun.enabled` | `false` | Make the tool available to AI assistants |
 | `abapfs.classRun.allowedClasses` | `{}` | Classes allowed per connection ID |
-| `abapfs.classRun.inlineWaitSeconds` | `10` | Seconds (10–3600) to wait before returning a run ID |
+| `abapfs.classRun.inlineWaitSeconds` | `10` | Seconds (10–660) to wait before returning a run ID |

@@ -7064,7 +7064,7 @@
           "type": "number",
           "default": 10,
           "minimum": 10,
-          "maximum": 3600,
+          "maximum": 660,
           "scope": "application",
           "markdownDescription": "Seconds to wait for a class to finish before returning a run ID that the AI can check later. This does not stop the class. Changes apply immediately; no restart needed."
         },

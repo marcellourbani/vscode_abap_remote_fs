@@ -218,7 +218,7 @@ describe("ClassRunTool", () => {
       expect(runClass).not.toHaveBeenCalled()
     })
 
-    it.each([10, 3600, 7200])("bounds configured waits of %s seconds", async configured => {
+    it.each([10, 300, 660])("bounds configured waits of %s seconds", async configured => {
       vi.useFakeTimers()
       try {
         settings.inlineWaitSeconds = configured
@@ -228,7 +228,7 @@ describe("ClassRunTool", () => {
           returned = true
           return text
         })
-        const expected = Math.min(configured, 3600)
+        const expected = Math.min(configured, 660)
         await vi.advanceTimersByTimeAsync(expected * 1000 - 1)
         expect(returned).toBe(false)
         await vi.advanceTimersByTimeAsync(1)
