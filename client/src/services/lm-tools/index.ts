@@ -27,6 +27,7 @@ import { registerGetObjectUrlTool } from "./getObjectUrlTool"
 import { registerDocumentationTool } from "./documentationTool"
 import { registerAbapKeywordDocuTool } from "./abapKeywordDocuTool"
 import { registerUnitTestTools } from "./unitTestTools"
+import { registerClassRunTool } from "./classRunTool"
 import { registerAtcTools } from "./atcTools"
 import { registerTransportTool } from "./transportTool"
 import { registerDataQueryTool } from "./dataQueryTool"
@@ -106,6 +107,7 @@ export async function registerAllTools(context: vscode.ExtensionContext): Promis
 
   // 5. Unit Test Tools
   registerUnitTestTools(context)
+  registerClassRunTool(context)
 
   // 6. ATC Tools
   registerAtcTools(context)

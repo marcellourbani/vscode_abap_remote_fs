@@ -65,6 +65,7 @@ ADT returns at most `maxResults` objects (20 by default). The tool asks for one 
 15. **abapfs_create_test_include** — Create a unit test class include for an existing class
 16. **abapfs_run_atc_analysis** — Run ATC (ABAP Test Cockpit) code quality checks on an object
 17. **abapfs_get_atc_highlights** — Read the current ATC warning/error highlights visible in the editor
+17a. **abapfs_run_class** — Run an allowlisted console class and return its output. Off by default; see [Class Run Tool](class-run.md)
 
 ### Transport & Text
 
