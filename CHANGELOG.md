@@ -1,5 +1,27 @@
 # Changelog
 
+## 2.17.0
+
+### Minor Changes
+
+- ee40c45: Add the opt-in `abapfs_run_class` AI tool to run allowlisted ABAP console classes and check long runs later by run ID
+- 58114aa: Improve Agent Chat preferences, attachments, and conversation history.
+
+  - Respect shared VS Code chat preferences for fonts, reasoning and tool expansion, reduced motion, and response-completion notifications.
+  - Show attachment chips with image and text-file previews before and after sending, and reopen attached files at their original location.
+  - Restore saved prompt text, attachment chips, and previews when reopening conversations, keeping expanded file contents out of the displayed prompt.
+  - Clear stale current-file suggestions when their editor closes while preserving explicitly attached files.
+  - Add ABAP FS workspace context only to new conversations, not when loading or resuming history after reconnecting.
+
+- 961bf87: Add System One (Jev/Laya or other decision models) ranking to the object search, source search and find usages tools
+
+### Patch Changes
+
+- 31d5072: Skip syntax-check messages whose related include cannot be mapped, while still publishing the remaining diagnostics.
+- fc8e6f3: Add spreadsheet review uploads to Repository Usage Analysis. XLSX/CSV inventory exports now begin with Selected: enter X to mark an Unclear object Used, or clear to explicitly set it Unclear. Already Used rows are labelled for reference; blank and informational cells leave current decisions unchanged.
+
+  Persist manual decisions separately from usage evidence and respect them during dependency recalculation. Retain original observations and relationship caches, invalidate stale calculation checkpoints after changes, and prompt users to rerun Dependencies. Validate uploads atomically against the analysis and repository keys, and preserve CSV observation dates and job-date evidence without timezone shifts.
+
 ## 2.16.2
 
 ### Patch Changes
