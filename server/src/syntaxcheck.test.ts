@@ -32,7 +32,7 @@ afterEach(() => {
   vi.clearAllMocks()
 })
 
-test("publishes source diagnostics when a related include cannot be mapped", async () => {
+test("reports a related include diagnostic on the checked file when it cannot be mapped", async () => {
   vi.useFakeTimers()
 
   const document = {
@@ -70,8 +70,16 @@ test("publishes source diagnostics when a related include cannot be mapped", asy
   expect(sendDiagnostics).toHaveBeenCalledWith({
     uri: document.uri,
     diagnostics: [
-      expect.objectContaining({ message: "Unknown identifier", source: "ABAPfs" }),
-      expect.objectContaining({ message: "Type mismatch", source: "ABAPfs" })
+      expect.objectContaining({ message: "E: Unknown identifier", source: "ABAPfs", severity: 1 }),
+      expect.objectContaining({
+        message: `W: [${unmappableUrl} line 1] Framework warning`,
+        source: "ABAPfs",
+        severity: 2,
+        range: expect.objectContaining({
+          start: expect.objectContaining({ line: 0, character: 0 })
+        })
+      }),
+      expect.objectContaining({ message: "E: Type mismatch", source: "ABAPfs", severity: 1 })
     ]
   })
 })
