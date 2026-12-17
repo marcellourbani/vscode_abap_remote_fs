@@ -7,32 +7,38 @@ export interface AbapFsService extends AbapObjectService {
   unlock(path: string, lockHandle: string): Promise<string>
   readonly sessionType: session_types
   dropSession: () => Promise<void>
-  login: () => Promise<void>
+  login: (resetSession?: boolean) => Promise<void>
   readonly user: string
 }
 
 export class AFsService extends AOService implements AbapFsService {
+  private sessionGeneration = 0
+
   objectPath(path: string) {
     return this.client.statelessClone.findObjectPath(path)
   }
   async lock(path: string) {
+    const generation = this.sessionGeneration
     const oldstateful = this.client.stateful
     this.client.stateful = session_types.stateful
     try {
       return await this.client.lock(path)
     } catch (error) {
-      this.client.stateful = oldstateful
+      if (generation === this.sessionGeneration && this.client.stateful === session_types.stateful)
+        this.client.stateful = oldstateful
       throw error
     }
   }
 
   async unlock(path: string, lockHandle: string) {
+    const generation = this.sessionGeneration
     const oldstateful = this.client.stateful
     this.client.stateful = session_types.stateful
     try {
       return await this.client.unLock(path, lockHandle)
     } catch (error) {
-      this.client.stateful = oldstateful
+      if (generation === this.sessionGeneration && this.client.stateful === session_types.stateful)
+        this.client.stateful = oldstateful
       throw error
     }
   }
@@ -45,7 +51,11 @@ export class AFsService extends AOService implements AbapFsService {
     return this.client.username
   }
 
-  login() {
+  login(resetSession = false) {
+    if (resetSession) {
+      this.sessionGeneration++
+      this.client.stateful = session_types.stateless
+    }
     return this.client.login()
   }
 

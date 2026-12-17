@@ -1,13 +1,15 @@
-import type {
-  ActivationResult,
-  InactiveObject,
-  InactiveObjectElement,
-  InactiveObjectRecord,
-  MainInclude
+import {
+  type ActivationResult,
+  type ADTClient,
+  type InactiveObject,
+  type InactiveObjectElement,
+  type InactiveObjectRecord,
+  type MainInclude,
+  isAuthenticationFailure
 } from "abap-adt-api"
 import { Uri, EventEmitter, workspace } from "vscode"
 import { type AbapObject } from "abapobject"
-import { isAbapFile, isAbapStat } from "abapfs"
+import { isAbapFile, isAbapStat, ReloginError } from "abapfs"
 import { ADTSCHEME, getOrCreateClient, getOrCreateRoot, getRoot } from "../conections"
 import { IncludeProvider, IncludeService } from "../includes"
 import { caughtToString, createMutex } from "../../lib"
@@ -62,6 +64,7 @@ export interface ActivationOutcome {
 }
 
 export interface MultipleActivationResult extends ActivationOutcome {
+  activationStateUnknown?: boolean
   availableCount: number
   selectedCount: number
   selectedObjects: InactiveObjectElement[]
@@ -115,6 +118,17 @@ export class AdtObjectActivator {
 
   private client() {
     return getOrCreateClient(this.connectionId, false)
+  }
+
+  private async activationRequest<Result>(request: (client: ADTClient) => Promise<Result>) {
+    const client = await this.client()
+    const root = getRoot(this.connectionId)
+    try {
+      return await request(client)
+    } catch (error) {
+      if (isAuthenticationFailure(error)) return root.lockManager.relogin()
+      throw error
+    }
   }
 
   public static get(connId: string) {
@@ -254,11 +268,12 @@ export class AdtObjectActivator {
 
   private async inactiveAfterActivation(objects: InactiveObject[]) {
     try {
-      const remaining = objectsOf(await inactiveObjectRecords(await this.client()))
+      const remaining = objectsOf(await this.activationRequest(inactiveObjectRecords))
       return remaining.filter(item =>
         objects.some(object => sameAdtUri(object["adtcore:uri"], item["adtcore:uri"]))
       )
     } catch (error) {
+      if (ReloginError.isReloginError(error)) throw error
       throw new Error(
         `Could not verify the active state after activation: ${caughtToString(error)}`
       )
@@ -291,7 +306,7 @@ export class AdtObjectActivator {
     })
 
     try {
-      const records = await inactiveObjectRecords(await this.client())
+      const records = await this.activationRequest(inactiveObjectRecords)
       const inactive = objectsOf(records)
       availableCount = inactive.length
 
@@ -317,7 +332,7 @@ export class AdtObjectActivator {
       }
 
       const result = await this.send(selectedObjects)
-      const remaining = await inactiveObjectRecords(await this.client())
+      const remaining = await this.activationRequest(inactiveObjectRecords)
       const stillInactive = among(objectsOf(remaining), selectedObjects)
       const activated = selectedObjects.filter(
         object =>
@@ -356,13 +371,18 @@ export class AdtObjectActivator {
       return outcome({ ok: true })
     } catch (error) {
       // the activation might have partially happened before the error
-      const stillInactive = selectedObjects.length
-        ? await this.stillInactive(selectedObjects).catch(() => [])
-        : []
-      return outcome(
+      const stateUnverified = ReloginError.isReloginError(error)
+      const stillInactive =
+        selectedObjects.length && !stateUnverified
+          ? await this.stillInactive(selectedObjects).catch(() => [])
+          : []
+      const failure = outcome(
         { ok: false, summary: describeActivationError(error, "Multiple activation") },
         stillInactive
       )
+      return stateUnverified && selectedObjects.length
+        ? { ...failure, activationStateUnknown: true }
+        : failure
     }
   }
 
@@ -377,7 +397,9 @@ export class AdtObjectActivator {
     if (related.length > 1) return this.activateRecords(related, interactive)
 
     const result = await this.exclusive(async () =>
-      (await this.client()).activate(lockObject.name, lockObject.path, main?.["adtcore:uri"], true)
+      this.activationRequest(client =>
+        client.activate(lockObject.name, lockObject.path, main?.["adtcore:uri"], true)
+      )
     )
     if (result.success) return { result, activated: [objectReference(lockObject)] }
 
@@ -403,8 +425,9 @@ export class AdtObjectActivator {
   /** The by-name activation does not need the list, so a failing list request is not fatal */
   private async inactiveRecordsIfAvailable() {
     try {
-      return await inactiveObjectRecords(await this.client())
+      return await this.activationRequest(inactiveObjectRecords)
     } catch (error) {
+      if (ReloginError.isReloginError(error)) throw error
       logActivation(`Could not read inactive objects: ${caughtToString(error)}`)
       return []
     }
@@ -504,11 +527,13 @@ export class AdtObjectActivator {
    */
   private async send(objects: InactiveObject[]): Promise<ActivationResult> {
     if (objects.every(object => object["adtcore:parentUri"]))
-      return this.exclusive(async () => (await this.client()).activate(objects))
+      return this.exclusive(() => this.activationRequest(client => client.activate(objects)))
     const mains = await this.includeMainUris(objects)
     const activate = (useContext: (mainUri: string) => boolean) =>
-      this.exclusive(async () =>
-        activateReferences(await this.client(), this.references(objects, mains, useContext))
+      this.exclusive(() =>
+        this.activationRequest(client =>
+          activateReferences(client, this.references(objects, mains, useContext))
+        )
       )
     const inBatch = (mainUri: string) =>
       objects.some(object => sameAdtUri(object["adtcore:uri"], mainUri))

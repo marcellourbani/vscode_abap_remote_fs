@@ -5,6 +5,7 @@ import sampleNodeContents from "../testdata/nodeContents1.json"
 import sampleclas from "../testdata/zcl_ca_alv.json"
 import { delay } from "../lockObject"
 import { Root } from "../root"
+import { AdtSessionFailure } from "abap-adt-api"
 
 const mockClient = () => {
   const client = mock<AbapFsService>()
@@ -67,4 +68,42 @@ test("lock multiple related includes", async () => {
   expect(lock.status).toBe("locked")
   expect(cur(main)).toBe("locked")
   expect(cur(localdef)).toBe("locked")
+})
+
+test("an expired unlock shares one relogin and does not replay pending lock operations", async () => {
+  const service = mockClient()
+  const root = createRoot("MYConn", service)
+  await root.getNodeAsync(main)
+  await root.lockManager.requestLock(main)
+  service.unlock.mockRejectedValueOnce(new AdtSessionFailure("csrf", true))
+  let finishLogin!: () => void
+  service.login.mockReturnValue(
+    new Promise<void>(resolve => {
+      finishLogin = resolve
+    })
+  )
+
+  const unlock = root.lockManager.requestUnlock(main, true)
+  const rejected = expect(unlock).rejects.toMatchObject({ outcome: true })
+  await vi.waitFor(() => expect(service.login).toHaveBeenCalledWith(true))
+  const blocked = expect(root.lockManager.requestLock(main)).rejects.toThrow("Please retry")
+  const joined = expect(root.lockManager.relogin()).rejects.toThrow("Login successful")
+  finishLogin()
+  await Promise.all([rejected, blocked, joined])
+
+  expect(service.login).toHaveBeenCalledOnce()
+  expect(service.lock).toHaveBeenCalledOnce()
+  expect(service.unlock).toHaveBeenCalledOnce()
+  expect(root.lockManager.lockStatus(main).status).toBe("unlocked")
+})
+
+test("failed relogin tells the user to reconnect rather than just retry", async () => {
+  const service = mockClient()
+  const root = createRoot("MYConn", service)
+  service.login.mockRejectedValueOnce(new Error("Login rejected"))
+
+  await expect(root.lockManager.relogin()).rejects.toMatchObject({
+    outcome: false,
+    message: expect.stringContaining("Please reconnect")
+  })
 })
