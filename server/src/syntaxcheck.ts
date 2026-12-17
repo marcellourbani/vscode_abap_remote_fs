@@ -1,6 +1,6 @@
 import { connection, log } from "./clientManager"
 import { objectIsValid } from "vscode-abap-remote-fs-sharedapi"
-import { TextDocument, Diagnostic } from "vscode-languageserver"
+import { TextDocument, Diagnostic, DiagnosticSeverity } from "vscode-languageserver"
 import { getObject, vscUrl } from "./objectManager"
 import { documents } from "./server"
 import { sourceRange, decodeSeverity, clientAndObjfromUrl } from "./utilities"
@@ -14,6 +14,18 @@ const throttler = callThrottler<void>()
 // Debounce timers per document to avoid hammering SAP during rapid typing
 const debounceTimers = new Map<string, ReturnType<typeof setTimeout>>()
 const DEBOUNCE_DELAY = 500 // Wait 500ms after last keystroke before checking
+
+// Severity is not visible to tools that only read the message text
+const severityPrefix = (severity: string) => {
+  switch (decodeSeverity(severity)) {
+    case DiagnosticSeverity.Error:
+      return "E: "
+    case DiagnosticSeverity.Warning:
+      return "W: "
+    default:
+      return "I: "
+  }
+}
 
 // Normalize URI encoding to avoid %24 vs $ mismatch
 const normalizeUri = (uri: string) => decodeURIComponent(uri)
@@ -82,7 +94,12 @@ async function runSyntaxCheck(document: TextDocument) {
       co.client.statelessClone.getObjectSource(c, { version: "inactive" })
     )
     // For secondary URIs (includes, related objects), always treat as main to normalize contextual paths
-    const getUri = memoize((uri: string) => vscUrl(co.confKey, uri, true))
+    const getUri = memoize((uri: string) =>
+      vscUrl(co.confKey, uri, true).catch(error => {
+        log("Unable to resolve syntax diagnostic URI:", uri, caughtToString(error))
+        return undefined
+      })
+    )
     const getdiag = (key: string) => {
       let diag = diagmap.get(key)
       if (!diag) {
@@ -111,7 +128,16 @@ async function runSyntaxCheck(document: TextDocument) {
         range = sourceRange(document, c.line, c.offset)
       } else {
         const uri = await getUri(c.uri)
-        if (!uri) continue
+        if (!uri) {
+          // No file to attach to, so report on the checked document with the real location in the text
+          getdiag(normalizedDocUri).push({
+            message: `${severityPrefix(c.severity)}[${c.uri} line ${c.line}] ${c.text}`,
+            range: sourceRange(document, 1, 0),
+            source: "ABAPfs",
+            severity: decodeSeverity(c.severity)
+          })
+          continue
+        }
 
         const normalizedUri = normalizeUri(uri)
 
@@ -127,7 +153,7 @@ async function runSyntaxCheck(document: TextDocument) {
         }
       }
       diagnostics.push({
-        message: c.text,
+        message: `${severityPrefix(c.severity)}${c.text}`,
         range,
         source: "ABAPfs",
         severity: decodeSeverity(c.severity)
