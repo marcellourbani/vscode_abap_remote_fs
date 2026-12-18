@@ -53,6 +53,9 @@ jobs:
 
       - name: Build and type-check all projects and tests
         run: pnpm build
+        env:
+          # prepare-kerberos fetches release metadata from the GitHub API; unauthenticated calls are rate-limited (403)
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Run unit tests
         run: pnpm test

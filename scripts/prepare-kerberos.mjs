@@ -27,11 +27,20 @@ const targets = [
 const output = join(root, "client", ".kerberos-prebuilds")
 const staging = await mkdtemp(join(tmpdir(), "abapfs-kerberos-"))
 const releaseUrl = `https://api.github.com/repos/mongodb-js/kerberos/releases/tags/v${version}`
+// The GitHub API allows only ~60 unauthenticated requests/hour per IP; runners share IP pools and
+// intermittently get 403. Use the workflow token when available (CI/release pass GITHUB_TOKEN).
+const authHeaders = process.env.GITHUB_TOKEN
+  ? { Authorization: `Bearer ${process.env.GITHUB_TOKEN}` }
+  : {}
 
 try {
   await rm(output, { recursive: true, force: true })
   const releaseResponse = await fetch(releaseUrl, {
-    headers: { Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28" },
+    headers: {
+      Accept: "application/vnd.github+json",
+      "X-GitHub-Api-Version": "2022-11-28",
+      ...authHeaders
+    },
     signal: AbortSignal.timeout(60000)
   })
   if (!releaseResponse.ok)
@@ -47,6 +56,7 @@ try {
     if (!asset || !expectedHash)
       throw new Error(`Kerberos release metadata has no SHA-256 digest for ${name}`)
     const response = await fetch(asset.browser_download_url, {
+      headers: authHeaders,
       signal: AbortSignal.timeout(60000)
     })
     if (!response.ok) throw new Error(`Kerberos asset ${name}: HTTP ${response.status}`)
