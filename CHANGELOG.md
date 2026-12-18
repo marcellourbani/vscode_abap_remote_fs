@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.17.1
+
+### Patch Changes
+
+- 6f5331e: expose Web GUI URL tool via MCP
+
 ## 2.17.0
 
 ### Minor Changes
