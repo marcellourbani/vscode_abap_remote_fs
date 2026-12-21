@@ -5,6 +5,11 @@ import * as path from "path"
 import { createRequire } from "module"
 
 const require = createRequire(import.meta.url)
+// Globals created inside the webview page by the fixture scripts; referenced from waitForFunction predicates.
+declare const hostStates: Record<string, any>
+declare const saves: { size: number }
+declare const hostMessages: any[]
+declare const pending: any
 const media = path.resolve(import.meta.dirname, "../../../media")
 let chrome: Browser
 let context: BrowserContext
@@ -438,15 +443,17 @@ describe("repository usage webview interactions", { timeout: 20_000 }, () => {
       expect(await scheduled.isChecked()).toBe(false)
       await released.check()
       await page.waitForFunction(
-        "hostStates.example.includeReleasedJobs === true && saves.size === 0"
+        () => hostStates.example.includeReleasedJobs === true && saves.size === 0
       )
       expect(await scheduled.isChecked()).toBe(false)
       await scheduled.check()
       await page.waitForFunction(
-        "hostStates.example.includeScheduledJobs === true && saves.size === 0"
+        () => hostStates.example.includeScheduledJobs === true && saves.size === 0
       )
       await page.locator("#jobMode").selectOption("connected")
-      await page.waitForFunction("hostStates.example.jobMode === 'connected' && saves.size === 0")
+      await page.waitForFunction(
+        () => hostStates.example.jobMode === "connected" && saves.size === 0
+      )
       expect(await released.isVisible()).toBe(true)
       expect(await scheduled.isVisible()).toBe(true)
       const restored = await page.evaluate("structuredClone(hostStates.example)")
@@ -468,12 +475,14 @@ describe("repository usage webview interactions", { timeout: 20_000 }, () => {
       await page.evaluate("cancelNextSave = true")
       await released.click()
       await page.waitForFunction(
-        "document.getElementById('includeReleasedJobs').checked && saves.size === 0"
+        () =>
+          (document.getElementById("includeReleasedJobs") as HTMLInputElement).checked &&
+          saves.size === 0
       )
       expect(await scheduled.isChecked()).toBe(true)
       expect(await page.evaluate("hostStates.example.includeReleasedJobs")).toBe(true)
       await page.locator('[data-run="jobs"]').click()
-      await page.waitForFunction("hostMessages.some(message => message.command === 'jobs')")
+      await page.waitForFunction(() => hostMessages.some(message => message.command === "jobs"))
       expect(
         await page.evaluate("hostMessages.find(message => message.command === 'jobs').options")
       ).toMatchObject({
@@ -577,7 +586,7 @@ describe("repository usage webview interactions", { timeout: 20_000 }, () => {
             run: { stage: "dependencies", status: "running", completed: 0, elapsedMs: 0 }
           }
         })
-        await page.waitForFunction("analysis.revision === 2")
+        await page.waitForFunction(() => analysis.revision === 2)
         expect(await page.locator(`#${option}`).isChecked()).toBe(false)
         expect(
           await page.evaluate(
@@ -646,7 +655,7 @@ describe("repository usage webview interactions", { timeout: 20_000 }, () => {
           }
         }
       })
-      await page.waitForFunction("analysis.revision === 2")
+      await page.waitForFunction(() => analysis.revision === 2)
       expect(await page.locator("#runActivity").textContent()).toContain("Pass 2")
       expect(await page.locator("#dependencyCounts").textContent()).toBe("200 Used / 100 Unclear")
       expect(await page.locator("#concurrency").getAttribute("max")).toBe("20")
@@ -665,7 +674,7 @@ describe("repository usage webview interactions", { timeout: 20_000 }, () => {
           run: { stage: "jobs", status: "running", completed: 0, elapsedMs: 0 }
         }
       })
-      await page.waitForFunction("analysis.revision === 3")
+      await page.waitForFunction(() => analysis.revision === 3)
       expect(await page.locator("#dependencySummary").isHidden()).toBe(true)
       expect(await page.locator("#dependencyPasses").textContent()).toBe("")
     } finally {
@@ -688,7 +697,9 @@ describe("repository usage webview interactions", { timeout: 20_000 }, () => {
       await page.evaluate("cancelNextSave = true")
       await page.locator("#dependencyConnectionId").selectOption("other")
       await page.waitForFunction(
-        "document.getElementById('dependencyConnectionId').value === 'example'"
+        () =>
+          (document.getElementById("dependencyConnectionId") as HTMLInputElement).value ===
+          "example"
       )
       expect(await page.evaluate("hostStates.example.dependencyConnectionId")).toBe("example")
       expect(await page.locator("#error").isHidden()).toBe(true)
@@ -705,7 +716,7 @@ describe("repository usage webview interactions", { timeout: 20_000 }, () => {
       await page.locator('[data-stage="jobs"]').click()
       await page.locator('[data-run="jobs"]').click()
       await page.waitForFunction(
-        "hostMessages.some(message => message.command === 'save') && !pending"
+        () => hostMessages.some(message => message.command === "save") && !pending
       )
       expect(await page.evaluate("hostMessages.map(message => message.command)")).toEqual(["save"])
       expect(await page.locator("#runStatus").textContent()).toBe("discovery: idle")
@@ -718,10 +729,10 @@ describe("repository usage webview interactions", { timeout: 20_000 }, () => {
     try {
       await fixture(page)
       await page.locator('[data-reset="discovery"]').click()
-      await page.waitForFunction("hostMessages.some(message => message.command === 'reset')")
+      await page.waitForFunction(() => hostMessages.some(message => message.command === "reset"))
       await deliver(page, { command: "idle", analysisId: "example" })
       await page.waitForFunction(
-        "document.getElementById('runStatus').textContent === 'discovery: idle'"
+        () => document.getElementById("runStatus")?.textContent === "discovery: idle"
       )
       expect(await page.locator("#progress").getAttribute("value")).not.toBeNull()
       expect(await page.locator("#runActivity").isHidden()).toBe(true)
@@ -732,7 +743,7 @@ describe("repository usage webview interactions", { timeout: 20_000 }, () => {
         message: "Reset was rejected"
       })
       await page.waitForFunction(
-        "document.getElementById('error').textContent === 'Reset was rejected'"
+        () => document.getElementById("error")?.textContent === "Reset was rejected"
       )
       expect(await page.locator("#runStatus").textContent()).toBe("discovery: idle")
       expect(await page.locator("#progress").getAttribute("value")).not.toBeNull()
@@ -748,7 +759,7 @@ describe("repository usage webview interactions", { timeout: 20_000 }, () => {
           run: { stage: "discovery", status: "running", completed: 0, elapsedMs: 0 }
         }
       })
-      await page.waitForFunction("analysis.revision === 4")
+      await page.waitForFunction(() => analysis.revision === 4)
       expect(await page.locator("#error").isHidden()).toBe(true)
     } finally {
       await page.close()
@@ -765,7 +776,9 @@ describe("repository usage webview interactions", { timeout: 20_000 }, () => {
       await page.locator('[data-stage="st03n"]').click()
       await page.locator("#period").fill("Updated period")
       await page.locator("#period").dispatchEvent("change")
-      await page.waitForFunction("!document.querySelector('[data-run=dependencies]').disabled")
+      await page.waitForFunction(
+        () => !(document.querySelector("[data-run=dependencies]") as HTMLButtonElement).disabled
+      )
       expect(await page.locator("#relationsStatus").textContent()).toBe(
         "Object relations and where-used"
       )
@@ -785,7 +798,7 @@ describe("repository usage webview interactions", { timeout: 20_000 }, () => {
         systems: ["example"],
         rows: inventory
       })
-      await page.waitForFunction("analysis.id === 'second'")
+      await page.waitForFunction(() => analysis.id === "second")
       await deliver(page, { command: "error", analysisId: "example", message: "Old failure" })
       await deliver(page, { command: "idle", analysisId: "example" })
       await page.evaluate("messages")
@@ -816,7 +829,7 @@ describe("repository usage webview interactions", { timeout: 20_000 }, () => {
           }
         }
       })
-      await page.waitForFunction("analysis.revision === 2")
+      await page.waitForFunction(() => analysis.revision === 2)
       expect(await page.locator("#error").textContent()).toBe(failure)
       expect(await page.locator("#error").isVisible()).toBe(true)
       expect(await page.locator("#stageTimes").textContent()).toBe("discovery: 0:00 (failed)")
@@ -838,7 +851,7 @@ describe("repository usage webview interactions", { timeout: 20_000 }, () => {
           }
         }
       })
-      await page.waitForFunction("analysis.revision === 3")
+      await page.waitForFunction(() => analysis.revision === 3)
       expect(await page.locator("#error").isHidden()).toBe(true)
       expect(await page.locator("#stageTimes").textContent()).toBe("")
       expect(await page.locator("#runActivity").textContent()).toBe("Reading repository objects")
@@ -860,7 +873,7 @@ describe("repository usage webview interactions", { timeout: 20_000 }, () => {
           }
         }
       })
-      await page.waitForFunction("analysis.revision === 4")
+      await page.waitForFunction(() => analysis.revision === 4)
       expect(await page.locator("#runActivity").isHidden()).toBe(true)
       expect(await page.locator("#runActivity").textContent()).toBe("")
       expect(await page.locator("#error").isHidden()).toBe(true)
@@ -936,7 +949,7 @@ describe("repository usage webview interactions", { timeout: 20_000 }, () => {
             run: { stage, status: "running", completed: 1, total: 3, elapsedMs: 0, ...phase }
           }
         })
-        await page.waitForFunction("analysis.revision === 2")
+        await page.waitForFunction(() => analysis.revision === 2)
         expect(await page.locator("#counts").textContent()).toContain("100 total")
         expect(await page.evaluate("discoveryTableCalls")).toEqual({ replace: 0, incremental: 0 })
         expect(await page.locator("#runActivity").textContent()).toBe(phase.activity)
@@ -959,7 +972,7 @@ describe("repository usage webview interactions", { timeout: 20_000 }, () => {
               }
             }
           })
-          await page.waitForFunction("analysis.revision === 3")
+          await page.waitForFunction(() => analysis.revision === 3)
           expect(await page.locator("#runActivity").textContent()).toBe(
             "Reading function modules: Z* (253 function groups)"
           )
@@ -1000,10 +1013,12 @@ describe("repository usage webview interactions", { timeout: 20_000 }, () => {
           run: { stage: "dependencies", status: "running", completed: 0, total: 3, elapsedMs: 0 }
         }
       })
-      await page.waitForFunction("!document.getElementById('pause').disabled")
+      await page.waitForFunction(
+        () => !(document.getElementById("pause") as HTMLButtonElement).disabled
+      )
       await page.evaluate("hostMessages.length = 0")
       await page.locator("#pause").click()
-      await page.waitForFunction("hostMessages.length > 0")
+      await page.waitForFunction(() => hostMessages.length > 0)
       expect(await page.evaluate("hostMessages.map(message => message.command)")).toEqual(["pause"])
       expect(await page.locator("#runStatus").textContent()).toBe("Pausing...")
       await deliver(page, {
@@ -1014,7 +1029,7 @@ describe("repository usage webview interactions", { timeout: 20_000 }, () => {
           run: { stage: "dependencies", status: "running", completed: 1, total: 3, elapsedMs: 0 }
         }
       })
-      await page.waitForFunction("analysis.revision === 3")
+      await page.waitForFunction(() => analysis.revision === 3)
       expect(await page.locator("#runStatus").textContent()).toBe("Pausing...")
       expect(await page.locator("#pause").isDisabled()).toBe(true)
     } finally {
@@ -1051,7 +1066,7 @@ describe("repository usage webview interactions", { timeout: 20_000 }, () => {
       await page.locator('[data-stage="st03n"]').click()
       await page.locator("#period").fill("First period")
       await page.locator("#newAnalysis").click()
-      await page.waitForFunction("hostMessages.some(message => message.command === 'create')")
+      await page.waitForFunction(() => hostMessages.some(message => message.command === "create"))
       const savedFirst = (await page.evaluate(
         "structuredClone(hostStates.first)"
       )) as typeof analysis
@@ -1065,7 +1080,9 @@ describe("repository usage webview interactions", { timeout: 20_000 }, () => {
         systems: ["example"],
         rows: []
       })
-      await page.waitForFunction("document.getElementById('analysisSelect').value === 'second'")
+      await page.waitForFunction(
+        () => (document.getElementById("analysisSelect") as HTMLSelectElement).value === "second"
+      )
       expect(await page.locator("#connectionId").inputValue()).toBe("")
       expect(await page.locator("#packages").inputValue()).toBe("")
       expect(await page.locator("#stage-discovery").isVisible()).toBe(true)
@@ -1076,7 +1093,9 @@ describe("repository usage webview interactions", { timeout: 20_000 }, () => {
         systems: ["example"],
         rows: []
       })
-      await page.waitForFunction("document.getElementById('analysisSelect').value === 'first'")
+      await page.waitForFunction(
+        () => (document.getElementById("analysisSelect") as HTMLSelectElement).value === "first"
+      )
       expect(await page.locator("#connectionId").inputValue()).toBe("example")
       expect(await page.locator("#packages").inputValue()).toBe("Z*")
       expect(await page.locator("#period").inputValue()).toBe("First period")
@@ -1096,8 +1115,8 @@ describe("repository usage webview interactions", { timeout: 20_000 }, () => {
         rows: []
       })
       await page.getByRole("button", { name: "Delete Example", exact: true }).click()
-      await page.waitForFunction(
-        "hostMessages.some(message => message.command === 'delete' && message.id === 'example')"
+      await page.waitForFunction(() =>
+        hostMessages.some(message => message.command === "delete" && message.id === "example")
       )
       await deliver(page, {
         command: "state",
@@ -1118,7 +1137,9 @@ describe("repository usage webview interactions", { timeout: 20_000 }, () => {
         command: "update",
         analysis: { ...analysis, revision: 2, canDependencies: true }
       })
-      await page.waitForFunction("!document.querySelector('[data-run=dependencies]').disabled")
+      await page.waitForFunction(
+        () => !(document.querySelector("[data-run=dependencies]") as HTMLButtonElement).disabled
+      )
       expect(await page.locator("#dependencyRequirement").isVisible()).toBe(false)
     } finally {
       await page.close()
