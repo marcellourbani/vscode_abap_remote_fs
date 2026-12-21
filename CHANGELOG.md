@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.17.2
+
+### Patch Changes
+
+- 726a5bd: authenticate Kerberos prebuild fetch and use function predicates in webview waits
+
 ## 2.17.1
 
 ### Patch Changes
