@@ -110,7 +110,7 @@ export async function setDocumentLock(
       // Handle error notifications based on interactive flag
       if (interactive)
         if (ReloginError.isReloginError(e) && e.outcome)
-          window.showInformationMessage(`${caughtToString(e)}\nAll should be fine`)
+          window.showInformationMessage(caughtToString(e))
         else window.showErrorMessage(`${caughtToString(e)}\nWon't be able to save changes`)
       // Always throw the error so caller can handle it
       if (!(ReloginError.isReloginError(e) && e.outcome)) throw e

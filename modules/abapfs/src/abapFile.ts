@@ -32,9 +32,9 @@ export class AbapFile implements FileStat {
   private cache: FileCache | undefined
   private timer: NodeJS.Timeout | undefined
 
-  async stat() {
+  async stat(refresh = false) {
     if (this.object.supported) {
-      await this.object.loadStructure()
+      await this.object.loadStructure(refresh)
       const inactive = this.object.structure?.links?.find(
         l => l.rel === "http://www.sap.com/adt/relations/objectstates"
       )
