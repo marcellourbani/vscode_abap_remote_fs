@@ -22,6 +22,7 @@ import {
   getProductionSqlPreference
 } from "../productionSqlControl"
 import { buildCsv, buildXlsx } from "../structuredDataExportService"
+import { wrapFreestyleSql } from "../../lib/sqlFreestyle"
 
 // ============================================================================
 // INTERFACE
@@ -138,6 +139,7 @@ export class ExecuteDataQueryTool implements vscode.LanguageModelTool<IExecuteDa
       if (connectionId) {
         connectionId = connectionId.toLowerCase()
       }
+      if (sql) sql = wrapFreestyleSql(sql)
 
       // ========================================================================
       // PRODUCTION SYSTEM GUARD

@@ -2,6 +2,7 @@ import * as vscode from "vscode"
 import { funWindow as window } from "./funMessenger"
 import { ADTClient } from "abap-adt-api"
 import { log } from "../lib"
+import { wrapFreestyleSql } from "../lib/sqlFreestyle"
 import { getOrCreateClient } from "../adt/conections"
 import { fetchWhereUsedData, buildGraphData, mergeGraphData, applyFilters } from "./dependencyGraph"
 import { AdtObjectFinder } from "../adt/operations/AdtObjectFinder"
@@ -498,7 +499,7 @@ export class WebviewManager {
     const actualLimit = maxRows || 1000
     // log(`[WEBVIEW_MANAGER] Executing validated SQL: ${sql} (limit: ${actualLimit})`);
 
-    const result = await client.runQuery(sql, actualLimit + 1, true)
+    const result = await client.runQuery(wrapFreestyleSql(sql), actualLimit + 1, true)
     const hasMore = (result.values?.length || 0) > actualLimit
     if (hasMore) {
       result.values = result.values.slice(0, actualLimit)

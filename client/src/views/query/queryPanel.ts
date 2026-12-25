@@ -2,6 +2,7 @@ import * as vscode from "vscode"
 import { funWindow as window } from "../../services/funMessenger"
 import { ADTClient } from "abap-adt-api"
 import { log } from "../../lib"
+import { wrapFreestyleSql } from "../../lib/sqlFreestyle"
 
 /**
  * SQL Security Validator
@@ -107,7 +108,7 @@ export class QueryPanel {
           switch (message.command) {
             case "execute": {
               // legacy free-SQL
-              const resp = await client.runQuery(message.query, message.rowCount)
+              const resp = await client.runQuery(wrapFreestyleSql(message.query), message.rowCount)
               this.showResult(JSON.stringify(resp))
               return
             }
@@ -204,7 +205,7 @@ export class QueryPanel {
               const sql = `select ${list} from ${entity.name}${sanitized ? " where " + sanitized : ""}`
               // URL-encode % characters in LIKE queries for ADT compatibility
               // const encodedSql = sql.replace(/%/g, '%25')
-              const resp = await client.runQuery(sql, limit + 1, true)
+              const resp = await client.runQuery(wrapFreestyleSql(sql), limit + 1, true)
               const hasMore = (resp.values?.length || 0) > limit
               if (hasMore) resp.values = resp.values.slice(0, limit)
               this._panel.webview.postMessage({
@@ -237,7 +238,7 @@ export class QueryPanel {
               const limit = typeof top === "number" && top > 0 ? top : 200
               // URL-encode % characters in LIKE queries for ADT compatibility
               //  const encodedSql = sql.replace(/%/g, '%25')
-              const resp = await client.runQuery(sql, limit + 1, true)
+              const resp = await client.runQuery(wrapFreestyleSql(sql), limit + 1, true)
               const hasMore = (resp.values?.length || 0) > limit
               if (hasMore) resp.values = resp.values.slice(0, limit)
               this._panel.webview.postMessage({
@@ -263,21 +264,18 @@ export class QueryPanel {
                 }
               }
 
-              const resp =
+              const loadSql =
                 mode === "sql"
-                  ? await client.runQuery(sql, limit + 1, true)
-                  : await client.runQuery(
-                      `select ${
-                        Array.isArray(columns) && columns.length
-                          ? columns
-                              .map((c: string) => c.trim().toUpperCase())
-                              .filter(Boolean)
-                              .join(", ")
-                          : "*"
-                      } from ${entity.name}${where ? " where " + where : ""}`,
-                      limit + 1,
-                      true
-                    )
+                  ? sql
+                  : `select ${
+                      Array.isArray(columns) && columns.length
+                        ? columns
+                            .map((c: string) => c.trim().toUpperCase())
+                            .filter(Boolean)
+                            .join(", ")
+                        : "*"
+                    } from ${entity.name}${where ? " where " + where : ""}`
+              const resp = await client.runQuery(wrapFreestyleSql(loadSql), limit + 1, true)
               const hasMore = (resp.values?.length || 0) > limit
               if (hasMore) resp.values = resp.values.slice(0, limit)
               this._panel.webview.postMessage({
