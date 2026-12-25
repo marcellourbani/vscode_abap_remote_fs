@@ -11,6 +11,7 @@
 import { ADTClient } from "abap-adt-api"
 import { type CellResult, DEFAULT_MAX_ROWS } from "./types"
 import { interpolateSql } from "./interpolation"
+import { wrapFreestyleSql } from "../lib/sqlFreestyle"
 
 export async function executeSqlCell(
   rawSql: string,
@@ -29,7 +30,7 @@ export async function executeSqlCell(
     typeof maxRows === "number" && maxRows > 0 && isFinite(maxRows)
       ? Math.min(Math.floor(maxRows), ADT_MAX_ROWS_LIMIT)
       : DEFAULT_MAX_ROWS
-  const result = await client.runQuery(sql, limit, true)
+  const result = await client.runQuery(wrapFreestyleSql(sql), limit, true)
 
   if (!result || !result.columns) {
     return { result: [], rowCount: 0, columns: [] }
